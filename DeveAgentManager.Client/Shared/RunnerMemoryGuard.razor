@@ -1,0 +1,56 @@
+@* The Runner's memory guard (earlyoom, docs/memory-guard.md), under its resources, for people who manage the Runner:
+   whether it runs, when it acts, and what it stopped since the Runner started. Read with the disk every third check. *@
+@if (Runner.MemoryGuard is { } guard)
+{
+    <div class="memory-guard memory-guard-@guard.State">
+        <MudIcon Icon="@(guard.State is "on" or "own-settings" ? Icons.Material.Rounded.Shield : Icons.Material.Rounded.GppMaybe)" Size="Size.Small" Class="memory-guard-icon" />
+        <div class="memory-guard-text">
+            <div class="help-heading">
+                <span class="memory-guard-title">@Title(guard.State)</span>
+                <HelpTip Label="the memory guard">
+                    <p>earlyoom watches the Runner's free memory. Below 10 % (at most 2 GB) it stops the biggest process, and below 5 % (at most 1 GB) it kills it: before Linux would freeze the Runner for minutes trying to make room.</p>
+                    <p>Builds, compilers, tests and other programs go first, the biggest first. Node, the agents' harnesses and open terminals only as a last resort. Never systemd, SSH, the tmux server that runs every agent, the desktop or Docker's own services.</p>
+                    <p>Setup installs it once. Settings changed on the Runner (/etc/default/earlyoom) stay as they are, also through Update all.</p>
+                </HelpTip>
+            </div>
+            @if (Detail(guard.State) is { } detail)
+            {
+                <div class="memory-guard-detail">@detail</div>
+            }
+            @foreach (var stop in guard.Stops.Take(3))
+            {
+                <div class="memory-guard-stop">Stopped <span class="mono">@stop.Name</span> · <span title="@($"{stop.At.ToLocalTime():yyyy-MM-dd HH:mm:ss}")">@stop.At.Humanize()</span></div>
+            }
+        </div>
+    </div>
+}
+else if (Runner.State == RunnerState.Ready)
+{
+    <div class="memory-guard" role="status" aria-busy="true">
+        <Skeleton Width="160px" Height="14px" /><span class="visually-hidden">Loading the memory guard</span>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public RunnerDto Runner { get; set; } = default!;
+
+    private static string Title(string state) => state switch
+    {
+        "on" => "Memory guard on",
+        "own-settings" => "Memory guard on, with this Runner's own settings",
+        "off" => "Memory guard off: earlyoom isn't running",
+        _ => "No memory guard yet",
+    };
+
+    private string? Detail(string state) => state switch
+    {
+        "on" when Threshold is { } threshold => $"Stops the biggest process below {threshold} free.",
+        "not-set-up" => Runner.SetupUpdate is { Count: > 0 } ? "Update all sets it up." : "Setup couldn't set it up: see the setup log.",
+        _ => null,
+    };
+
+    // As memory-guard.sh sets it: 10 % of the memory, at most 2 GiB.
+    private string? Threshold => Runner.Status?.MemoryTotalBytes is > 0 and var total
+        ? $"{Math.Min(total * 0.1, 2L << 30) / (1L << 30):0.#} GB"
+        : null;
+}

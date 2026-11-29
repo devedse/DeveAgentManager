@@ -129,6 +129,9 @@ public sealed record ProviderDto(
 /// <param name="Access">What the signed-in user may do with it.</param>
 /// <param name="KeysOnly">SSH refuses passwords.</param>
 /// <param name="Agents">The agents on it the signed-in user can see.</param>
+/// <param name="MemoryGuard">Its memory guard, for people who manage it; null until it was read.</param>
+/// <param name="SetupUpdate">What a newer setup adds, for people who manage it, while the Runner was set up with an older
+/// version (Update all applies it); null when its setup is current.</param>
 public sealed record RunnerDto(
     Guid Id,
     string Name,
@@ -161,7 +164,24 @@ public sealed record RunnerDto(
     IReadOnlyList<AgentDto> Agents,
     RunnerUpdatesDto? Updates = null,
     bool GpuPassthrough = false,
-    bool BrowserDesktop = false);
+    bool BrowserDesktop = false,
+    RunnerMemoryGuardDto? MemoryGuard = null,
+    IReadOnlyList<SetupChangeDto>? SetupUpdate = null);
+
+/// <summary>
+/// What a setup version added to Runners (<paramref name="Title"/>: a few words; <paramref name="Detail"/>: one sentence).
+/// </summary>
+public sealed record SetupChangeDto(int Version, string Title, string Detail);
+
+/// <summary>
+/// A Runner's memory guard (earlyoom, docs/memory-guard.md). <paramref name="State"/>: <c>on</c>, <c>own-settings</c> (on,
+/// with settings changed on the Runner), <c>off</c> (earlyoom isn't running) or <c>not-set-up</c>.
+/// <paramref name="Stops"/>: the processes it stopped since the Runner started, the latest first.
+/// </summary>
+public sealed record RunnerMemoryGuardDto(string State, IReadOnlyList<RunnerMemoryStopDto> Stops);
+
+/// <summary>A process the memory guard stopped: when, and its name (as in /proc/PID/comm).</summary>
+public sealed record RunnerMemoryStopDto(DateTime At, string Name);
 
 /// <summary>
 /// A Runner's GPU as the Runner sees it right now. <paramref name="State"/>: <c>unavailable</c>, <c>not-attached</c>,

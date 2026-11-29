@@ -66,6 +66,13 @@ when you close the tab.
   own. Agents and desktops that were already running get Docker after a restart (Restart's badge shows it). A container
   Runner needs Proxmox's `nesting` feature, which the Manager sets on the containers it creates; where Docker can't run,
   the setup log says so and setup finishes anyway.
+- Every Runner gets a **memory guard** (setup version 8): earlyoom stops the biggest process once less than 10 % of
+  memory is free (at most 2 GB), before Linux would freeze the Runner for minutes trying to make room. Builds and other
+  programs go first; Node, the harnesses and terminals only as a last resort; SSH, systemd, the tmux server, the desktop
+  and Docker's own services never. Setup installs it once and switches systemd-oomd off; settings changed on the Runner
+  stay as they are. The Runner page shows it under Resources, with what it stopped. See [Memory guard](docs/memory-guard.md).
+- A Runner set up with an older setup shows a **setup update** with what the newer setup adds: a line above the Runners,
+  on its card and its page, and a **Setup** badge on Update all, which applies it.
 - **Restart** shows a **1** when a restart would load a newer installed kernel (unattended-upgrades often installs
   security kernels by itself) or the operating system reports that a restart is needed. Its hover shows the running
   kernel and the kernel a restart updates to, as does the Runner page's update status. Update all lists and installs
@@ -317,7 +324,7 @@ file. Keep `/data` on a local disk; SQLite's write-ahead log doesn't work on net
 - **Providers** only create, start, stop and delete machines (`IRunnerProvider`). Proxmox and *Existing machine* are
   built in; Kubernetes, Azure or AWS can be added as another provider project.
 - **Setup** runs over SSH: an idempotent script installs packages, Node.js, tmux (with extended keys, so Shift+Enter
-  works in pi) and git config, then Docker (`docker-setup.sh`), then applies the Setup Profile and installs the harnesses. Output streams to the
+  works in pi) and git config, then Docker (`docker-setup.sh`) and the memory guard (`memory-guard.sh`), then applies the Setup Profile and installs the harnesses. Output streams to the
   setup log. Run it again any time with **Re-run setup**.
 - **Agents** run as `tmux` sessions named `dam-<name>` in `~/work/<username>/<name>`, with their owner's git identity,
   GitHub token and environment (from `~/.deveagentmanager/users/<id>/`, through `GIT_CONFIG_GLOBAL`). The harness is started with a fixed session

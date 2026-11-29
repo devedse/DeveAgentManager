@@ -1,0 +1,32 @@
+@* A Runner whose setup is older than the Manager's: what the newer setup adds and that Update all applies it. One short
+   line, with each change in the help. On the Runners page for all its Runners (Count), on a Runner's page for that one. *@
+<div class="setup-update-notice @Class" role="status">
+    <MudIcon Icon="@Icons.Material.Rounded.NewReleases" Size="Size.Small" Class="setup-update-icon" />
+    <div class="help-heading">
+        <span>
+            <b>Setup update@(Count is { } count ? $" for {count} {(count == 1 ? "Runner" : "Runners")}" : "")</b>: @Titles.
+            Hold <b>Update all</b>@(Count is > 1 ? " on each" : "") to apply it.
+        </span>
+        <HelpTip Label="the setup update">
+            @foreach (var change in Changes)
+            {
+                <p><b>@change.Title.</b> @change.Detail</p>
+            }
+            <p>Update all updates the tools and system packages and runs setup again. Running agents keep running.</p>
+        </HelpTip>
+    </div>
+</div>
+
+@code {
+    /// <summary>What the newer setup adds (each change once).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<SetupChangeDto> Changes { get; set; } = [];
+    /// <summary>On the Runners page: how many Runners it is for.</summary>
+    [Parameter] public int? Count { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private string Titles => string.Join(", ", Changes.Select(c => c.Title));
+
+    /// <summary>The changes of several Runners' setup updates, each once, in version order.</summary>
+    public static IReadOnlyList<SetupChangeDto> Merge(IEnumerable<RunnerDto> runners) =>
+        runners.SelectMany(r => r.SetupUpdate ?? []).DistinctBy(c => c.Version).OrderBy(c => c.Version).ToArray();
+}

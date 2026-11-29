@@ -4155,3 +4155,34 @@ span.skeleton { display: inline-block; vertical-align: middle; }
 .dam-pet-host[data-retiring] .dam-pet-body,.dam-pet-host[data-departing] .dam-pet-body{pointer-events:none}
 .dam-pet-host[data-retiring] .dam-pet-name,.dam-pet-host[data-departing] .dam-pet-name{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.dam-pet-xp-fill{transition:none}}
+
+/* A setup update (SetupUpdateNotice): something new for the Runner, more noticeable than update counts. */
+.setup-update-notice {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 10px; font-size: .88rem;
+    color: var(--dam-text); background: color-mix(in srgb, var(--dam-warning) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--dam-warning) 45%, transparent);
+}
+.setup-update-notice .help-heading { flex-wrap: nowrap; align-items: flex-start; min-width: 0; }
+.setup-update-notice .help-tip { margin-top: -4px; }
+.setup-update-notice .help-heading > span { min-width: 0; overflow-wrap: anywhere; }
+.setup-update-icon { color: var(--dam-warning); flex-shrink: 0; margin-top: 1px; }
+.runner-setup-badge {
+    display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; padding: 1px 6px 1px 4px; border-radius: 6px;
+    font-size: .68rem; line-height: 1.5; font-weight: 700; text-transform: none; letter-spacing: normal;
+    color: var(--dam-surface); background: var(--dam-warning);
+}
+.runner-setup-badge-icon { width: 13px !important; height: 13px !important; }
+.runner-card-setup {
+    display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; color: var(--dam-warning);
+}
+.runner-card-setup > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* The Runner's memory guard (RunnerMemoryGuard), under its resources. */
+.memory-guard { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--dam-border); font-size: .85rem; }
+.memory-guard-icon { flex-shrink: 0; margin-top: 2px; color: var(--dam-muted); }
+.memory-guard-on .memory-guard-icon, .memory-guard-own-settings .memory-guard-icon { color: var(--dam-success); }
+.memory-guard-off .memory-guard-icon, .memory-guard-not-set-up .memory-guard-icon { color: var(--dam-warning); }
+.memory-guard-text { display: grid; gap: 3px; min-width: 0; }
+.memory-guard-text .help-heading { flex-wrap: wrap; }
+.memory-guard-title { font-weight: 600; overflow-wrap: anywhere; }
+.memory-guard-detail, .memory-guard-stop { color: var(--dam-muted); font-size: .8rem; overflow-wrap: anywhere; }

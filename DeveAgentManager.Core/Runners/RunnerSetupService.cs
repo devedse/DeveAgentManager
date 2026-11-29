@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using DeveAgentManager.Contracts;
 using DeveAgentManager.Core.Abstractions;
 using DeveAgentManager.Core.Data;
 using DeveAgentManager.Core.Security;
@@ -28,14 +29,34 @@ public sealed partial class RunnerSetupService(
     IEnumerable<IHarness> harnesses,
     IEnumerable<IRunnerTool> tools)
 {
-    /// <summary>Bump when runner-setup.sh changes, so the Portal can show that a Runner's setup is outdated.</summary>
-    public const int SetupVersion = 7;
+    /// <summary>
+    /// Bump when setup changes what a Runner gets, so the Portal shows that a Runner's setup is outdated, and say what it
+    /// adds in <see cref="Changes"/>: Update all applies it.
+    /// </summary>
+    public const int SetupVersion = 8;
+
+    /// <summary>What each setup version added, for the Runners whose setup is older (the Portal shows it with Update all).</summary>
+    public static IReadOnlyList<SetupChangeDto> Changes { get; } =
+    [
+        new(4, "dam-tools", "Commands for agents, such as sharing images and files with you."),
+        new(5, "Everyone's own git identity", "Each person's agents commit and push with their own git identity and GitHub token."),
+        new(6, "Git LFS", "Large files in repositories are fetched on clone and pull."),
+        new(7, "Docker", "Docker Engine with compose and buildx, for agents' containers."),
+        new(8, "Memory guard", "earlyoom stops the biggest process before the Runner runs out of memory, so SSH, the agents and the desktop keep running."),
+    ];
+
+    /// <summary>What a Runner set up with <paramref name="version"/> gets from Update all; null when its setup is current.</summary>
+    public static IReadOnlyList<SetupChangeDto>? ChangesSince(int? version) =>
+        version is not { } ran || ran >= SetupVersion ? null
+        : Changes.Where(c => c.Version > ran).ToArray() is { Length: > 0 } changes ? changes
+        : [new(SetupVersion, "Setup update", "The current setup for Runners.")];
 
     /// <summary>The first setup version that installs dam-tools.</summary>
     public const int AgentToolsSetupVersion = 4;
 
     private static readonly Lazy<string> SetupScript = new(() => ReadResource("runner-setup.sh"));
     private static readonly Lazy<string> DockerScript = new(() => ReadResource("docker-setup.sh"));
+    private static readonly Lazy<string> MemoryGuardScript = new(() => ReadResource("memory-guard.sh"));
     private static readonly Lazy<string> SystemUpdateScript = new(() => ReadResource("system-update.sh"));
     private static readonly Lazy<string> RestartStatus = new(() => ReadResource("restart-status.sh"));
 
@@ -257,6 +278,10 @@ public sealed partial class RunnerSetupService(
         // without Proxmox's nesting feature) is a warning in the log, not a failed setup.
         await shell.UploadAsync(runner, "~/.deveagentmanager/docker-setup.sh", DockerScript.Value, "700", cancellationToken);
         await RunScriptAsync(runner, log, "Docker", "bash ~/.deveagentmanager/docker-setup.sh", TimeSpan.FromMinutes(15), cancellationToken);
+        // The memory guard (setup version 8, docs/memory-guard.md): earlyoom, set up once; settings changed on the Runner
+        // stay. Where it can't run, the log warns and setup goes on.
+        await shell.UploadAsync(runner, "~/.deveagentmanager/memory-guard.sh", MemoryGuardScript.Value, "700", cancellationToken);
+        await RunScriptAsync(runner, log, "Memory guard", "bash ~/.deveagentmanager/memory-guard.sh", TimeSpan.FromMinutes(10), cancellationToken);
         await passwords.ApplyAtSetupAsync(runner, log, cancellationToken);
 
         // dam-tools: commands for agents, e.g. dam-tools share-image. dam-share was its earlier name.

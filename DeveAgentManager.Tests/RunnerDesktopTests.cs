@@ -81,6 +81,7 @@ public class RunnerDesktopTests
     [Theory]
     [InlineData("runner-setup.sh")]
     [InlineData("docker-setup.sh")]
+    [InlineData("memory-guard.sh")]
     [InlineData("system-update.sh")]
     [InlineData("desktop-setup.sh")]
     [InlineData("desktop-shell.sh")]

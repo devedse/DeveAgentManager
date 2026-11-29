@@ -46,6 +46,30 @@ public sealed class RunnerStatusCache
 
     public MachineStatus? Get(Guid runnerId) => _statuses.GetValueOrDefault(runnerId);
 
+    private readonly ConcurrentDictionary<Guid, GuestUsage.MemoryGuardReading> _guards = new();
+    private readonly ConcurrentDictionary<Guid, HashSet<(DateTime At, int Pid)>> _stopsSeen = new();
+    private readonly DateTime _startedAt = DateTime.UtcNow;
+
+    /// <summary>The Runner's memory guard as last read (every third pass), or null before that.</summary>
+    public GuestUsage.MemoryGuardReading? MemoryGuard(Guid runnerId) => _guards.GetValueOrDefault(runnerId);
+
+    /// <summary>
+    /// Keeps a reading of the memory guard and returns the processes it stopped that weren't seen before, and only those
+    /// stopped since this Manager started (earlier ones were reported then, or happened while it wasn't running).
+    /// </summary>
+    public IReadOnlyList<GuestUsage.MemoryGuardStop> SetMemoryGuard(Guid runnerId, GuestUsage.MemoryGuardReading reading)
+    {
+        _guards[runnerId] = reading;
+        var seen = _stopsSeen.GetOrAdd(runnerId, _ => []);
+        lock (seen)
+        {
+            var fresh = reading.Stops.Where(stop => seen.Add((stop.At, stop.Pid)) && stop.At >= _startedAt.AddSeconds(-1)).ToList();
+            // Only what the Runner still lists (since it started) needs remembering.
+            seen.IntersectWith(reading.Stops.Select(stop => (stop.At, stop.Pid)));
+            return fresh;
+        }
+    }
+
     public void Set(Guid runnerId, MachineStatus status, DateTime? at = null)
     {
         _statuses[runnerId] = status;
@@ -172,6 +196,8 @@ public sealed class RunnerStatusCache
     public void Remove(Guid runnerId)
     {
         _statuses.TryRemove(runnerId, out _);
+        _guards.TryRemove(runnerId, out _);
+        _stopsSeen.TryRemove(runnerId, out _);
         _history.TryRemove(runnerId, out _);
         _cpu.TryRemove(runnerId, out _);
     }
@@ -334,7 +360,19 @@ public sealed class RunnerMonitor(
                 }
             }
 
-            if (runner.State == RunnerState.Ready && guest is not null) statusCache.SetGuestReading(runner.Id, guest);
+            if (runner.State == RunnerState.Ready && guest is not null)
+            {
+                var memoryBefore = statusCache.Get(runner.Id)?.MemoryTotalBytes;
+                statusCache.SetGuestReading(runner.Id, guest);
+                if (guest.MemoryGuard is { } guard)
+                {
+                    foreach (var stop in statusCache.SetMemoryGuard(runner.Id, guard))
+                        logger.LogWarning("The memory guard on Runner {Runner} stopped {Process} (process {Pid}) at {At:yyyy-MM-dd HH:mm:ss} UTC: the Runner's memory was nearly full, and it was the biggest process it may stop",
+                            runner.Name, stop.Name, stop.Pid, stop.At);
+                }
+                if (memoryBefore is { } before && guest.MemoryTotalBytes is { } after && Math.Abs(after - before) >= before / 10)
+                    await RestartMemoryGuardAsync(runner, before, after, ct);
+            }
             else if (unreachable) statusCache.ClearGuestReading(runner.Id);
             // Usage displays refresh every third pass; nothing else about the Runner changed, so other pages don't reload.
             if (full && runner.State == RunnerState.Ready) events.RunnerUsageChanged(runner.Id);
@@ -342,6 +380,31 @@ public sealed class RunnerMonitor(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Could not refresh runner {Runner}", runner.Name);
+        }
+    }
+
+    private readonly ConcurrentDictionary<Guid, DateTime> _guardRestarts = new();
+
+    /// <summary>
+    /// The memory guard works out its 2 GiB cap as a share of the memory it saw when it started (memory-guard.sh). A
+    /// container's memory can change while it runs: earlyoom then starts again, if it runs (try-restart). At most once in
+    /// 10 minutes per Runner.
+    /// </summary>
+    private async Task RestartMemoryGuardAsync(Runner runner, long before, long after, CancellationToken ct)
+    {
+        if (statusCache.MemoryGuard(runner.Id)?.State is not ("on" or "own-settings")) return;
+        var now = DateTime.UtcNow;
+        if (_guardRestarts.TryGetValue(runner.Id, out var last) && now - last < TimeSpan.FromMinutes(10)) return;
+        _guardRestarts[runner.Id] = now;
+        try
+        {
+            (await shell.RunAsync(runner, "sudo -n systemctl try-restart earlyoom", TimeSpan.FromSeconds(20), ct)).EnsureSuccess("Restarting the memory guard");
+            logger.LogInformation("Restarted the memory guard on Runner {Runner}: its memory changed from {Before} to {After} MiB",
+                runner.Name, before / 1048576, after / 1048576);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not restart the memory guard on Runner {Runner} after its memory size changed", runner.Name);
         }
     }
 }

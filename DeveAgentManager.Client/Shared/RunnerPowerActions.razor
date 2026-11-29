@@ -38,6 +38,10 @@
                 OnConfirmed="() => RunAsync(() => Api.RerunSetupAsync(Runner.Id))">
         <Adornment><RunnerUpdateBadges Runner="Runner" ShowRestart="!CanRestart" /></Adornment>
         <HelpContent>
+            @if (Runner.SetupUpdate is { Count: > 0 } setup)
+            {
+                <p class="runner-setup-update-help"><b>Setup update:</b> @string.Join(", ", setup.Select(c => c.Title)).</p>
+            }
             <p>@UpdateActionHelp</p>
             <RunnerUpdateDetails Updates="Runner.Updates" Active="@(Runner.State == RunnerState.Ready)" ShowRestart="!CanRestart" />
         </HelpContent>
@@ -55,7 +59,8 @@
     [Parameter] public EventCallback Started { get; set; }
 
     private const string UpdateActionHelp = "Updates tools and system packages, then reapplies setup. Agents keep running.";
-    private string UpdateHelp => UpdateActionHelp + " "
+    private string UpdateHelp => (Runner.SetupUpdate is { Count: > 0 } setup ? $"Setup update: {string.Join(", ", setup.Select(c => c.Title))}. " : "")
+        + UpdateActionHelp + " "
         + RunnerUpdateStatus.Summary(Runner.Updates, Runner.State == RunnerState.Ready)
         + (!CanRestart && Runner.Updates?.RestartPending == true ? ". Restart needed." : "");
 

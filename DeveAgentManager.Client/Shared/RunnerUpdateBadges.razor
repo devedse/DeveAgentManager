@@ -1,7 +1,9 @@
-@* Inside a hold button: no extra hit target. Help describes these counts to screen readers. *@
+@* Inside a hold button: no extra hit target. Help describes these counts to screen readers. A setup update stands out
+   from the counts: it brings something new to the Runner (SetupUpdateNotice). *@
 @if (Runner.Updates is { } updates)
 {
     <span class="runner-update-badges @(Runner.State != RunnerState.Ready || Runner.Operation is not null || updates.Checking ? "updates-stale" : "")" aria-hidden="true">
+        @SetupBadge
         @if (updates.SoftwareCount > 0)
         {
             <span class="runner-update-count">@updates.SoftwareCount@(updates.SoftwareKnown ? "" : "+") tools</span>
@@ -30,6 +32,10 @@
 }
 else if (Runner.State == RunnerState.Ready)
 {
+    @if (Runner.SetupUpdate is { Count: > 0 })
+    {
+        <span class="runner-update-badges" aria-hidden="true">@SetupBadge</span>
+    }
     <span class="runner-update-pending" aria-hidden="true"><Skeleton Width="24px" Height="12px" /></span>
 }
 
@@ -37,4 +43,8 @@ else if (Runner.State == RunnerState.Ready)
     [Parameter, EditorRequired] public RunnerDto Runner { get; set; } = default!;
     /// <summary>Off where the Restart button shows the restart status itself.</summary>
     [Parameter] public bool ShowRestart { get; set; } = true;
+
+    private RenderFragment? SetupBadge => Runner.SetupUpdate is { Count: > 0 }
+        ? @<span class="runner-setup-badge"><MudIcon Icon="@Icons.Material.Rounded.NewReleases" Class="runner-setup-badge-icon" />Setup</span>
+        : null;
 }

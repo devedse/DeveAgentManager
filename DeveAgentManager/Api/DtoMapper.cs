@@ -105,8 +105,13 @@ public sealed class DtoMapper(
                 .Select(a => Agent(a.Agent, runner, a.Access, access, a.Agent.Shares.Any(s => s.UserId == user.Id))).ToList(),
             access >= RunnerAccess.Manage ? updates.Get(runner.Id) : null,
             runners.FindProvider(runner.ProviderId)?.SupportsGpuPassthrough(runner.ToMachine()) == true,
-            runner.Kind == RunnerKind.Desktop && runner.BrowserDesktop);
+            runner.Kind == RunnerKind.Desktop && runner.BrowserDesktop,
+            access >= RunnerAccess.Manage ? MemoryGuard(statuses.MemoryGuard(runner.Id)) : null,
+            access >= RunnerAccess.Manage && runner.State == RunnerState.Ready ? RunnerSetupService.ChangesSince(runner.SetupVersion) : null);
     }
+
+    private static RunnerMemoryGuardDto? MemoryGuard(GuestUsage.MemoryGuardReading? reading) => reading is null ? null
+        : new(reading.State, reading.Stops.Select(stop => new RunnerMemoryStopDto(stop.At, stop.Name)).ToArray());
 
     /// <summary>An agent loaded with its Runner (and the Runner's members), owner, shares and harness login.</summary>
     public static AgentDto Agent(Agent agent, CurrentUser user)

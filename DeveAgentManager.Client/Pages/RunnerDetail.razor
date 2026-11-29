@@ -81,12 +81,9 @@
                 }
             </div>
         }
-        else if (manage && _runner.State == RunnerState.Ready && _runner.SetupVersion < _info?.SetupVersion)
+        else if (manage && _runner.SetupUpdate is { Count: > 0 } setupUpdate)
         {
-            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4" Dense="true">
-                This Runner was set up with setup script version @_runner.SetupVersion; the current version is @_info!.SetupVersion.
-                Use <b>Update all</b> to update it.
-            </MudAlert>
+            <SetupUpdateNotice Changes="setupUpdate" Class="mb-4" />
         }
 
         <MudGrid Spacing="4">
@@ -174,6 +171,10 @@
                         </div>
                         <UsageBars Status="status" />
                         <RunnerUsageChart RunnerId="RunnerId" />
+                        @if (manage)
+                        {
+                            <RunnerMemoryGuard Runner="_runner" />
+                        }
                     </div>
                 }
                 <div class="panel mb-4">

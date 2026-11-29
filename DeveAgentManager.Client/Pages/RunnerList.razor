@@ -36,6 +36,10 @@
     }
     else
     {
+        @if (_runners.Where(r => r.SetupUpdate is { Count: > 0 }).ToList() is { Count: > 0 } outdated)
+        {
+            <SetupUpdateNotice Changes="SetupUpdateNotice.Merge(outdated)" Count="outdated.Count" Class="mb-4" />
+        }
         <div class="card-grid">
             @foreach (var runner in _runners)
             {
@@ -88,6 +92,14 @@
                     @if (runner.InstalledVersions is not null)
                     {
                         <div class="runner-card-versions">@runner.InstalledVersions</div>
+                    }
+
+                    @if (runner.SetupUpdate is { Count: > 0 } setup)
+                    {
+                        <div class="runner-card-setup">
+                            <MudIcon Icon="@Icons.Material.Rounded.NewReleases" Size="Size.Small" />
+                            <span>Setup update: @string.Join(", ", setup.Select(c => c.Title))</span>
+                        </div>
                     }
 
                     @if (runner.Access >= RunnerAccess.Manage)
