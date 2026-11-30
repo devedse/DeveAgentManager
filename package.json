@@ -7,8 +7,8 @@
     "test:pets": "npm run build && node .typescript/DeveAgentManager.Tests/Js/pet-throw.test.cjs DeveAgentManager/wwwroot/js/pets/throw-motion.js && node .typescript/tools/pet-playground/build.mjs && node .typescript/DeveAgentManager.Tests/Browser/pet-throw.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "playwright": "1.65.0",
+    "@types/node": "^22.20.7",
+    "playwright": "1.65.1",
     "typescript": "^5.9.3"
   },
   "engines": {
