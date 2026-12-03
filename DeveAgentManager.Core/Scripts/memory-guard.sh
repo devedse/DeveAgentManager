@@ -20,6 +20,8 @@ state="$root/var/lib/deveagentmanager/memory-guard"
 hook_path=/usr/local/lib/deveagentmanager/earlyoom-stopped
 hook="$root$hook_path"
 dropin="$root/etc/systemd/system/earlyoom.service.d/deveagentmanager.conf"
+# Tests only: how long earlyoom must keep running after a start to count as running.
+settle="${DAM_MEMORY_GUARD_SETTLE:-2}"
 
 if [ "$(id -u)" -eq 0 ]; then
   SUDO=""
@@ -61,17 +63,20 @@ fi
 
 # Who earlyoom stops. It matches the process name (the 15 characters in /proc/PID/comm; "." stands for a space).
 #   Never: systemd and its services, SSH (and with it the Manager's connections), the tmux server (all agents run in
-#   it), the desktop, Docker's own daemons (not the containers) and package installs.
+#   it), the desktop and its helpers (keyring, SSH and GPG agents, file manager, panel plugins), Docker's own daemons
+#   (not the containers) and package installs.
 never='systemd|systemd-.*|.sd-pam.|init|sshd|sshd-session|sshd-auth|dbus-daemon|dbus-broker|dbus-broker-lau|polkitd|cron|atd'
 never+='|agetty|login|rsyslogd|chronyd|qemu-ga|tmux:.server|Xorg|Xwayland|Xvnc|vncserver|lightdm|gdm.*|sddm|xfce4-.*|xfwm4'
 never+='|xfdesktop|xfsettingsd|xfconfd|pipewire.*|wireplumber|pulseaudio|dockerd|containerd|containerd-shim|docker-proxy'
-never+='|earlyoom|apt|apt-get|dpkg|unattended-upgr'
-#   Last resort: Node (pi, VS Code, Node builds), then the agents' harnesses and the open terminals. Within one level
-#   the biggest goes first, and a harness is usually a few hundred MB: a Node process that grew to gigabytes goes first.
+never+='|Thunar|wrapper-2.0|dbus-launch|gnome-keyring-d|ssh-agent|gpg-agent|earlyoom|apt|apt-get|dpkg|unattended-upgr'
+#   Last resort: Node (pi, VS Code, Node builds), the agents' harnesses and the open terminals. They count as 3 GiB
+#   smaller, and a harness is usually a few hundred MB: a Node process that grew to gigabytes goes first.
 last='node|claude|codex|grok|grok-native|pi|pi-rpc|code-server|tmux:.client'
 # Everything else goes first, the biggest first: builds, compilers, tests, Unreal, the processes in Docker containers.
+# By size (--sort-by-rss), not the kernel's OOM score: systemd marks every user service (the desktop's) to go first, so
+# its small helpers would go before a big build. The score only decides between processes of the same size.
 if earlyoom -h 2>&1 | grep -q -- '--ignore REGEX'; then
-  choice="--avoid ^($last)\$ --ignore ^($never)\$"
+  choice="--sort-by-rss --avoid ^($last)\$ --ignore ^($never)\$"
 else
   # An earlyoom from before 1.8 (Debian 12) can't leave processes out: they become last resort too. They're small, so
   # they still go after everything else.
@@ -112,9 +117,16 @@ write() { # write <path> <mode> <content>
   $SUDO chmod "$2" "$1"
 }
 
+# Only /etc/passwd counts: where systemd's own lookups are switched on (nss-systemd, as in Proxmox's Debian
+# containers), the package's dynamic user shows up as "earlyoom" while earlyoom runs, and is gone once it stops.
+has_user() { getent -s files passwd earlyoom >/dev/null 2>&1; }
+
 install_files() {
-  if ! getent passwd earlyoom >/dev/null 2>&1; then
-    $SUDO useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin earlyoom
+  if ! has_user; then
+    # Stopped first, so its dynamic user and group are gone: useradd and groupadd check names the same way.
+    $SUDO systemctl stop earlyoom >/dev/null 2>&1 || true
+    if ! getent -s files group earlyoom >/dev/null 2>&1; then $SUDO groupadd --system earlyoom; fi
+    $SUDO useradd --system --gid earlyoom --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin earlyoom
   fi
   write "$hook" 0755 "$hook_script"
   write "$dropin" 0644 "$dropin_text"
@@ -130,8 +142,25 @@ install_files() {
 restart_fresh() {
   $SUDO systemctl stop earlyoom || true
   $SUDO rm -rf "$root/run/earlyoom" "$root/run/private/earlyoom"
+  # A guard that failed before may have used up its starts: systemd would refuse this one.
+  $SUDO systemctl reset-failed earlyoom >/dev/null 2>&1 || true
   $SUDO systemctl start earlyoom || true
+  started=true
 }
+
+# earlyoom runs and keeps running. One that can't start (a missing user, wrong settings) is "active" for a moment after
+# each start, until systemd gives up restarting it.
+running() {
+  local pid
+  if $started; then sleep "$settle"; fi
+  $SUDO systemctl is-active --quiet earlyoom || return 1
+  pid=$($SUDO systemctl show -p MainPID --value earlyoom 2>/dev/null) || return 1
+  if $started; then sleep "$settle"; fi
+  [ "${pid:-0}" != 0 ] && $SUDO systemctl is-active --quiet earlyoom \
+    && [ "$($SUDO systemctl show -p MainPID --value earlyoom 2>/dev/null)" = "$pid" ]
+}
+
+started=false
 
 if $first; then
   step "Setting up the memory guard (earlyoom)"
@@ -148,20 +177,27 @@ if $first; then
   $SUDO systemctl enable earlyoom >/dev/null 2>&1 || true
   restart_fresh
 elif [ "$(hash_of "$conf")" = "$($SUDO cat "$state" 2>/dev/null)" ]; then
-  if ! same "$conf" "$settings" || ! same "$hook" "$hook_script" || ! same "$dropin" "$dropin_text"; then
+  # The Manager's guard runs, or it stopped with an error (nobody stops it that way): it keeps running. One stopped on
+  # the Runner stays stopped.
+  keep=false
+  if $SUDO systemctl is-active --quiet earlyoom || $SUDO systemctl is-failed --quiet earlyoom; then keep=true; fi
+  if ! has_user || ! same "$conf" "$settings" || ! same "$hook" "$hook_script" || ! same "$dropin" "$dropin_text"; then
     step "Updating the memory guard's settings"
     install_files
-    if $SUDO systemctl is-active --quiet earlyoom; then restart_fresh; fi
+    if $keep; then restart_fresh; fi
+  elif $SUDO systemctl is-failed --quiet earlyoom; then
+    step "Starting the memory guard again: earlyoom had stopped with an error"
+    restart_fresh
   fi
 else
   echo "earlyoom's settings were changed on this Runner: left as they are."
 fi
 
-if $SUDO systemctl is-active --quiet earlyoom; then
+if running; then
   echo "Memory guard: earlyoom $(earlyoom -v 2>&1 | head -n 1 | sed 's/^earlyoom //') is running."
-elif $first; then
-  echo "WARNING: earlyoom is installed but isn't running:"
-  $SUDO systemctl status earlyoom --no-pager -l 2>&1 | tail -n 5 || true
+elif $started; then
+  echo "WARNING: earlyoom doesn't keep running: no memory guard."
+  $SUDO systemctl status earlyoom --no-pager -l 2>&1 | tail -n 8 || true
 else
   echo "earlyoom isn't running on this Runner: left as it is (no memory guard)."
 fi

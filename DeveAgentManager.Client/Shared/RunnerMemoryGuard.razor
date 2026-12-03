@@ -39,12 +39,14 @@ else if (Runner.State == RunnerState.Ready)
         "on" => "Memory guard on",
         "own-settings" => "Memory guard on, with this Runner's own settings",
         "off" => "Memory guard off: earlyoom isn't running",
+        "failed" => "Memory guard failed: earlyoom stopped with an error",
         _ => "No memory guard yet",
     };
 
     private string? Detail(string state) => state switch
     {
         "on" when Threshold is { } threshold => $"Stops the biggest process below {threshold} free.",
+        "failed" => "Update all starts it again.",
         "not-set-up" => Runner.SetupUpdate is { Count: > 0 } ? "Update all sets it up." : "Setup couldn't set it up: see the setup log.",
         _ => null,
     };

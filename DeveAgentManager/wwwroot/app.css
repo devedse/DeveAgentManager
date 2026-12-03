@@ -4176,12 +4176,18 @@ span.skeleton { display: inline-block; vertical-align: middle; }
     display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; color: var(--dam-warning);
 }
 .runner-card-setup > span { min-width: 0; overflow-wrap: anywhere; }
+/* A memory guard that stopped with an error (RunnerMemoryGuard has more). */
+.runner-card-guard {
+    display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; color: var(--dam-error);
+}
+.runner-card-guard > span { min-width: 0; overflow-wrap: anywhere; }
 
 /* The Runner's memory guard (RunnerMemoryGuard), under its resources. */
 .memory-guard { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--dam-border); font-size: .85rem; }
 .memory-guard-icon { flex-shrink: 0; margin-top: 2px; color: var(--dam-muted); }
 .memory-guard-on .memory-guard-icon, .memory-guard-own-settings .memory-guard-icon { color: var(--dam-success); }
 .memory-guard-off .memory-guard-icon, .memory-guard-not-set-up .memory-guard-icon { color: var(--dam-warning); }
+.memory-guard-failed .memory-guard-icon, .memory-guard-failed .memory-guard-title { color: var(--dam-error); }
 .memory-guard-text { display: grid; gap: 3px; min-width: 0; }
 .memory-guard-text .help-heading { flex-wrap: wrap; }
 .memory-guard-title { font-weight: 600; overflow-wrap: anywhere; }

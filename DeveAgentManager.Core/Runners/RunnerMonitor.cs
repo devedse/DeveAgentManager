@@ -366,6 +366,9 @@ public sealed class RunnerMonitor(
                 statusCache.SetGuestReading(runner.Id, guest);
                 if (guest.MemoryGuard is { } guard)
                 {
+                    if (guard.State == "failed" && statusCache.MemoryGuard(runner.Id)?.State != "failed")
+                        logger.LogWarning("The memory guard on Runner {Runner} isn't running: earlyoom stopped with an error. Update all starts it again",
+                            runner.Name);
                     foreach (var stop in statusCache.SetMemoryGuard(runner.Id, guard))
                         logger.LogWarning("The memory guard on Runner {Runner} stopped {Process} (process {Pid}) at {At:yyyy-MM-dd HH:mm:ss} UTC: the Runner's memory was nearly full, and it was the biggest process it may stop",
                             runner.Name, stop.Name, stop.Pid, stop.At);

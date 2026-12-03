@@ -29,7 +29,8 @@ public static class GuestUsage
         + " tail -n 20 /run/earlyoom/stopped 2>/dev/null | sed 's/^/" + Marker + " stopped /'; } 2>/dev/null || true\n";
 
     /// <summary>
-    /// The memory guard (memory-guard.sh): <c>on</c>, <c>own-settings</c>, <c>off</c> or <c>not-set-up</c>, and the
+    /// The memory guard (memory-guard.sh): <c>on</c>, <c>own-settings</c>, <c>off</c>, <c>failed</c> (the Manager's
+    /// settings, but earlyoom stopped with an error: Update all starts it again) or <c>not-set-up</c>, and the
     /// processes it stopped since the Runner started, the latest first.
     /// </summary>
     public sealed record MemoryGuardReading(string State, IReadOnlyList<MemoryGuardStop> Stops);
@@ -63,7 +64,8 @@ public static class GuestUsage
                     guard = "not-set-up";
                     break;
                 case ["guard", var active, var settings]:
-                    guard = active is not ("active" or "reloading") ? "off" : settings == "managed" ? "on" : "own-settings";
+                    guard = active is "active" or "reloading" ? settings == "managed" ? "on" : "own-settings"
+                        : active == "failed" && settings == "managed" ? "failed" : "off";
                     break;
                 // The name is the process's own (/proc/PID/comm), so it may hold spaces or anything else: one line, clipped.
                 case ["stopped", var at, var pid, var uid, .. var name] when long.TryParse(at, out var seconds)

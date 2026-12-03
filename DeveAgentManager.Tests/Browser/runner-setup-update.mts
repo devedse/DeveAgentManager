@@ -1,6 +1,7 @@
 // A Runner set up with an older setup says what the newer one adds (Runners page, its card, Update all's badge, the
 // Runner page), and the Runner page shows its memory guard (earlyoom): whether it runs, when it acts and what it
-// stopped. Mocked Runners on a disposable Manager, both themes, desktop and phone widths.
+// stopped; a guard that stopped with an error shows on the card too. Mocked Runners on a disposable Manager, both
+// themes, desktop and phone widths.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -117,6 +118,14 @@ try {
             assert.equal(await guard.locator('.memory-guard-detail').count(), 0, 'its own settings: no claim about when it acts');
             await open({ state: 'off', stops: [] });
             assert.equal((await guard.locator('.memory-guard-title').innerText()).trim(), 'Memory guard off: earlyoom isn\'t running');
+            // Stopped with an error: on the Runner page and its card, as Update all starts it again.
+            await open({ state: 'failed', stops: [] });
+            assert.equal((await guard.locator('.memory-guard-title').innerText()).trim(), 'Memory guard failed: earlyoom stopped with an error');
+            assert.equal((await guard.locator('.memory-guard-detail').innerText()).trim(), 'Update all starts it again.');
+            await page.goto(base + '/runners');
+            await oldCard.locator('.runner-card-guard').waitFor();
+            assert.equal((await oldCard.locator('.runner-card-guard').innerText()).trim(), 'Memory guard failed: Update all starts it again');
+            assert.equal(await newCard.locator('.runner-card-guard').count(), 0, 'A guard that runs adds nothing to the card');
 
             // Once Update all ran: no notice or badge, and a guard that isn't there says where to look.
             outdated = false;

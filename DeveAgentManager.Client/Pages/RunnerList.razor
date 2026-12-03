@@ -102,6 +102,14 @@
                         </div>
                     }
 
+                    @if (runner.MemoryGuard?.State == "failed")
+                    {
+                        <div class="runner-card-guard">
+                            <MudIcon Icon="@Icons.Material.Rounded.GppMaybe" Size="Size.Small" />
+                            <span>Memory guard failed: Update all starts it again</span>
+                        </div>
+                    }
+
                     @if (runner.Access >= RunnerAccess.Manage)
                     {
                         <div class="runner-card-actions">

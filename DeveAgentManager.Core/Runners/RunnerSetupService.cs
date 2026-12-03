@@ -33,7 +33,7 @@ public sealed partial class RunnerSetupService(
     /// Bump when setup changes what a Runner gets, so the Portal shows that a Runner's setup is outdated, and say what it
     /// adds in <see cref="Changes"/>: Update all applies it.
     /// </summary>
-    public const int SetupVersion = 8;
+    public const int SetupVersion = 9;
 
     /// <summary>What each setup version added, for the Runners whose setup is older (the Portal shows it with Update all).</summary>
     public static IReadOnlyList<SetupChangeDto> Changes { get; } =
@@ -43,6 +43,7 @@ public sealed partial class RunnerSetupService(
         new(6, "Git LFS", "Large files in repositories are fetched on clone and pull."),
         new(7, "Docker", "Docker Engine with compose and buildx, for agents' containers."),
         new(8, "Memory guard", "earlyoom stops the biggest process before the Runner runs out of memory, so SSH, the agents and the desktop keep running."),
+        new(9, "Memory guard fix", "Starts earlyoom where setup 8 couldn't keep it running: on some Runners, such as Proxmox containers, it had no user of its own."),
     ];
 
     /// <summary>What a Runner set up with <paramref name="version"/> gets from Update all; null when its setup is current.</summary>
