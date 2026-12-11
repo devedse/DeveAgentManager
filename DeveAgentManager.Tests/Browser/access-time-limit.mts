@@ -69,12 +69,12 @@ try {
     await dialog.getByText(`Ends ${local(new Date(fiveHours))} (${zone}) now.`, { exact: true }).waitFor();
     assert.equal(await dialog.getByRole('switch', { name: 'For a duration', exact: true }).isChecked(), false, 'a set time limit opens as its date and time');
     await dialog.getByText('Your local timezone: ' + zone, { exact: true }).waitFor();
-    assert.equal(await dialog.getByRole('textbox', { name: 'End time', exact: true }).inputValue(), local(new Date(fiveHours)).slice(11));
+    assert.equal(await dialog.getByRole('combobox', { name: 'End time', exact: true }).inputValue(), local(new Date(fiveHours)).slice(11));
     const day = local(new Date(Date.now() + 2 * 86400_000)).slice(0, 10);
-    await dialog.getByRole('textbox', { name: 'End date', exact: true }).fill(day);
-    await dialog.getByRole('textbox', { name: 'End date', exact: true }).press('Tab');
-    await dialog.getByRole('textbox', { name: 'End time', exact: true }).fill('14:30');
-    await dialog.getByRole('textbox', { name: 'End time', exact: true }).press('Tab');
+    await dialog.getByRole('combobox', { name: 'End date', exact: true }).fill(day);
+    await dialog.getByRole('combobox', { name: 'End date', exact: true }).press('Tab');
+    await dialog.getByRole('combobox', { name: 'End time', exact: true }).fill('14:30');
+    await dialog.getByRole('combobox', { name: 'End time', exact: true }).press('Tab');
     if (process.env.DAM_SCREENSHOTS) await page.screenshot({ path: `${process.env.DAM_SCREENSHOTS}/access-time-limit-until-${engine}.png` });
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
@@ -83,8 +83,8 @@ try {
 
     // The past is refused in the dialog, which stays open.
     dialog = await openTimeLimit(recipientName);
-    await dialog.getByRole('textbox', { name: 'End date', exact: true }).fill(local(new Date(Date.now() - 86400_000)).slice(0, 10));
-    await dialog.getByRole('textbox', { name: 'End date', exact: true }).press('Tab');
+    await dialog.getByRole('combobox', { name: 'End date', exact: true }).fill(local(new Date(Date.now() - 86400_000)).slice(0, 10));
+    await dialog.getByRole('combobox', { name: 'End date', exact: true }).press('Tab');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await dialog.getByText('Choose a time in the future.', { exact: true }).waitFor();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();

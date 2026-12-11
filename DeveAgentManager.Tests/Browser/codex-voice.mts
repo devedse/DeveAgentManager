@@ -175,7 +175,9 @@ try {
     await page.waitForFunction(() => document.querySelector('[aria-label="Microphone input level"]')?.getAttribute('aria-valuenow') === '0');
     await microphone.selectOption('test-mic-two');
     await page.waitForFunction(() => window.codexVoiceTest.peers.at(-1).sender.track === window.codexVoiceTest.streams.at(-1).getAudioTracks()[0]);
-    assert.equal(await page.evaluate(() => window.codexVoiceTest.streams[0].getAudioTracks()[0].readyState), 'ended', 'changing microphones releases the previous input');
+    // The previous input is released just after the switch (setMicrophone stops it once replaceTrack resolves).
+    await page.waitForFunction(() => window.codexVoiceTest.streams[0].getAudioTracks()[0].readyState === 'ended', null, { timeout: 5000 })
+        .catch(() => assert.fail('changing microphones releases the previous input'));
     assert.equal(await page.evaluate(() => window.codexVoiceTest.peers.at(-1).sender.track.enabled), false, 'a microphone switch preserves mute');
     assert.equal(messages.filter(m => m.type === 'start').length, 1, 'changing microphones keeps the existing call');
     assert.equal(await page.evaluate(() => localStorage.getItem('dam-voice-microphone')), 'test-mic-two', 'the chosen microphone is remembered');

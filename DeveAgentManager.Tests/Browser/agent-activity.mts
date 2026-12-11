@@ -241,13 +241,13 @@ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window
 await page.getByRole('dialog').locator('.mud-select').first().click();
 await page.getByRole('option',{name:'One-time schedule',exact:true}).click();
 await page.getByText('Your local timezone: Europe/Amsterdam',{exact:true}).waitFor();
-assert.equal(await page.getByRole('textbox',{name:'Reset time',exact:true}).inputValue(),'04:00');
+assert.equal(await page.getByRole('combobox',{name:'Reset time',exact:true}).inputValue(),'04:00');
 await page.getByRole('button',{name:'Use detected reset time (+1 min)',exact:true}).click();
-assert.equal(await page.getByRole('textbox',{name:'Reset time',exact:true}).inputValue(),'03:00');
+assert.equal(await page.getByRole('combobox',{name:'Reset time',exact:true}).inputValue(),'03:00');
 await page.getByText('Continue at 2026-10-04 03:01 (Europe/Amsterdam).',{exact:true}).waitFor();
-await page.getByRole('textbox',{name:'Reset date',exact:true}).fill('2026-10-04');
-await page.getByRole('textbox',{name:'Reset time',exact:true}).fill('03:00');
-await page.getByRole('textbox',{name:'Reset time',exact:true}).press('Tab');
+await page.getByRole('combobox',{name:'Reset date',exact:true}).fill('2026-10-04');
+await page.getByRole('combobox',{name:'Reset time',exact:true}).fill('03:00');
+await page.getByRole('combobox',{name:'Reset time',exact:true}).press('Tab');
 await page.getByRole('button',{name:'Schedule continue',exact:true}).click();
 await page.waitForTimeout(300);
 assert.equal(Date.parse(schedules[0].resetAtUtc),Date.parse('2026-10-04T01:00:00Z'));

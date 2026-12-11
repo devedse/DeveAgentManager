@@ -153,13 +153,13 @@ try {
 
     await oneTime();
     const count = schedules.length;
-    await dialog.getByRole('textbox', { name: 'Reset time', exact: true }).fill('02:30');
-    await dialog.getByRole('textbox', { name: 'Reset time', exact: true }).press('Tab');
+    await dialog.getByRole('combobox', { name: 'Reset time', exact: true }).fill('02:30');
+    await dialog.getByRole('combobox', { name: 'Reset time', exact: true }).press('Tab');
     await dialog.getByRole('button', { name: 'Schedule continue', exact: true }).click();
     await dialog.getByText(/This local time occurs twice/).waitFor();
     assert.equal(schedules.length, count, 'editing to another ambiguous clock still requires an exact choice');
-    await dialog.getByRole('textbox', { name: 'Reset time', exact: true }).fill('03:00');
-    await dialog.getByRole('textbox', { name: 'Reset time', exact: true }).press('Tab');
+    await dialog.getByRole('combobox', { name: 'Reset time', exact: true }).fill('03:00');
+    await dialog.getByRole('combobox', { name: 'Reset time', exact: true }).press('Tab');
     await dialog.getByRole('button', { name: 'Schedule continue', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(new Date(schedules.at(-1).resetAtUtc).toISOString(), '2026-10-25T02:00:00.000Z', 'a changed picker uses its newly selected instant');
