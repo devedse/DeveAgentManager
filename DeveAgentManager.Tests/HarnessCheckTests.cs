@@ -88,6 +88,17 @@ public sealed class HarnessCheckTests
         }
     }
 
+    /// <summary>The check's pane mark counts as its exit code: some tmux versions leave a dead pane's status empty.</summary>
+    [Fact]
+    public void AMarkedPaneIsAMissingHarnessEvenWithoutItsExitStatus()
+    {
+        var panes = AgentService.ParsePanes("1765000000\nmissing|1||100|1\nexited|1|1|100|\nrunning|0||100|1\nolder|1|0|100\n").Panes;
+        Assert.Equal(HarnessCheck.ExitCode, panes["missing"].ExitCode);
+        Assert.Equal(1, panes["exited"].ExitCode);
+        Assert.Null(panes["running"].ExitCode);
+        Assert.Equal(0, panes["older"].ExitCode);
+    }
+
     private static async Task<Agent> SavedAsync(IDbContextFactory<ManagerDbContext> factory, Guid id)
     {
         await using var db = await factory.CreateDbContextAsync(Ct);

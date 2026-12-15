@@ -934,7 +934,7 @@ public sealed partial class AgentService(
         var targets = agents.ToArray();
         var script = new StringBuilder("""
             date +%s
-            tmux list-panes -a -F '#{session_name}|#{pane_dead}|#{pane_dead_status}|#{window_activity}' 2>/dev/null || true
+            tmux list-panes -a -F '#{session_name}|#{pane_dead}|#{pane_dead_status}|#{window_activity}|#{@dam_harness_missing}' 2>/dev/null || true
             echo '
             """);
         script.Append(BusyMarker).Append("'\n");
@@ -1018,6 +1018,8 @@ public sealed partial class AgentService(
 
             var dead = parts[1] == "1";
             int? exitCode = parts.Length > 2 && int.TryParse(parts[2], out var code) ? code : null;
+            // The harness check marks its pane: some tmux versions report a pane dead well before its exit status.
+            if (dead && parts.Length > 4 && parts[4] == "1") exitCode = HarnessCheck.ExitCode;
             long? lastOutput = parts.Length > 3 && long.TryParse(parts[3], out var activity) ? activity : null;
             // A session has one pane per window; the agent's session has a single pane.
             panes[parts[0]] = (dead, exitCode, lastOutput);
@@ -1290,6 +1292,7 @@ public sealed partial class AgentService(
           done
         fi
         {{BuildLaunchFilesScript(files)}}
+        tmux set-option -p -u -t {{target}} {{HarnessCheck.PaneOption}} 2>/dev/null || true
         tmux respawn-pane -k -t {{target}} -c {{directory}} {{ShellQuote.Quote($"exec bash \"{launchFile}\"")}}
         """;
     }

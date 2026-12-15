@@ -23,9 +23,16 @@ public static class HarnessCheck
     /// <summary>What the agent's page and its attention line say.</summary>
     public static string Message(string harnessName) => $"{harnessName} isn't installed on this Runner, or its install is broken.";
 
+    /// <summary>
+    /// The tmux pane option the check sets before it stops the start, and every start clears. The Manager reads it with
+    /// the pane's state: some tmux versions report a pane dead well before its exit status, or not at all.
+    /// </summary>
+    public const string PaneOption = "@dam_harness_missing";
+
     /// <summary>Bash for the launch file: after its environment, before the harness's own script.</summary>
     public static string Script(IHarness harness) => $"""
         if ! timeout 60 {harness.ProgramCheck} </dev/null >/dev/null 2>&1; then
+          tmux set-option -p {PaneOption} 1 2>/dev/null || true
           echo {ShellQuote.Quote(Message(harness.DisplayName))} >&2
           exit {ExitCode}
         fi

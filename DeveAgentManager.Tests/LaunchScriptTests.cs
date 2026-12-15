@@ -129,13 +129,20 @@ public sealed class LaunchScriptTests : IDisposable
             return;
         }
 
-        // Some tmux versions report the pane dead a moment before its exit status.
-        WaitFor(() => Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead}}:#{{pane_dead_status}}'").Trim() is var state && state != "1:" && state.StartsWith("1:", StringComparison.Ordinal));
-        Assert.Equal(HarnessCheck.ExitCode.ToString(), Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead_status}}'").Trim());
-        // tmux keeps it just above its "Pane is dead" line, in the pane's history.
+        // The check marks its pane; the Manager reads that with the pane's state (some tmux versions report a pane
+        // dead long before its exit status). tmux keeps the message just above its "Pane is dead" line, in history.
+        WaitFor(() => Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead}}'").Trim() == "1");
+        Assert.Equal("1", Tmux($"display-message -p -t ={SessionName}: '#{{{HarnessCheck.PaneOption}}}'").Trim());
+        var panes = AgentService.ParsePanes(Tmux($"list-panes -a -F '#{{session_name}}|#{{pane_dead}}|#{{pane_dead_status}}|#{{window_activity}}|#{{{HarnessCheck.PaneOption}}}'")).Panes;
+        Assert.Equal(HarnessCheck.ExitCode, panes[SessionName].ExitCode);
         WaitFor(() => Tmux($"capture-pane -p -S -60 -t ={SessionName}:").Contains("Test Harness isn't installed on this Runner, or its install is broken.", StringComparison.Ordinal));
         Assert.Equal(0, Starts(marker));
         Assert.True(HarnessCheck.Failed(Core.Data.AgentState.Exited, HarnessCheck.ExitCode));
+
+        // Once the harness runs again, the next start clears the mark and starts it.
+        Run(Script(HarnessCheck.Script(new CheckedHarness("true")) + $"\nexec sh -c 'echo x >> {marker}; sleep 600'", restart: false));
+        WaitFor(() => Starts(marker) == 1);
+        Assert.Equal("", Tmux($"display-message -p -t ={SessionName}: '#{{{HarnessCheck.PaneOption}}}'").Trim());
         Assert.False(HarnessCheck.Failed(Core.Data.AgentState.Exited, 1));
     }
 

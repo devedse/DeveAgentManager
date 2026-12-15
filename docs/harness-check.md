@@ -19,10 +19,15 @@ own script:
 
 ```bash
 if ! timeout 60 claude --version </dev/null >/dev/null 2>&1; then
+  tmux set-option -p @dam_harness_missing 1 2>/dev/null || true
   echo 'Claude Code isn'"'"'t installed on this Runner, or its install is broken.' >&2
   exit 127
 fi
 ```
+
+The pane mark (`@dam_harness_missing`) is read with the pane's state and counts as exit code 127: some tmux versions
+report a pane dead well before its exit status, or leave the status empty. Every start clears it before it starts the
+launch file again.
 
 The command comes from the harness: `IHarness.Program` (the program its launch script starts: `claude`, `codex`, `grok`,
 `pi`) and `IHarness.ProgramCheck` (by default `<program> --version`, which takes well under a second). A new harness
@@ -51,9 +56,9 @@ that stopped for the same reason are started again by hand (their Reinstall just
 
 ## Tests
 
-- `LaunchScriptTests`: the check in a real tmux pane (a missing program, one that fails, one that runs), and every
-  harness checks the program its launch script starts.
+- `LaunchScriptTests`: the check in a real tmux pane (a missing program, one that fails, one that runs), its pane mark
+  and the next start clearing it, and every harness checks the program its launch script starts.
 - `HarnessCheckTests`: over SSH with an isolated tmux, an agent without its harness stops with 127 and its message; once
-  the program runs again, the agent starts.
+  the program runs again, the agent starts. A marked pane counts as 127 without its exit status.
 - `DeveAgentManager.Tests/Browser/harness-reinstall.mts`: the agent's page (help, busy state, a longer install,
   installed and started, other exits keep plain Start), both themes and phones.
