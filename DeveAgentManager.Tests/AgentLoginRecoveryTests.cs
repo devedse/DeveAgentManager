@@ -115,6 +115,7 @@ public sealed class AgentLoginRecoveryTests
         public string Description => "Disposable test process";
         public string InstallScript => "true";
         public string VersionCommand => "true";
+        public string Program => "true";
         public IReadOnlyList<string> ConfigFiles => [];
         public HarnessAccountSupport AccountSupport { get; } = new("Test login", "", "", null, null, "TEST_KEY", null);
         public HarnessAccountSetup BuildAccountSetup(string accountFolder, AccountKind kind, string secret) => new([], "# test-only environment", null);

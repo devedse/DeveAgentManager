@@ -158,7 +158,8 @@ public sealed class DtoMapper(
         access >= AgentAccess.Read ? GitIdentity(agent, AgentService.GitIdentity(agent), agent.GitIdentityName) : null,
         access >= AgentAccess.Read ? GitIdentity(agent, AgentService.RunningGitIdentity(agent), agent.RunningGitIdentityName) : null,
         agent.ProjectId ?? agent.Id, agent.Project?.Name ?? agent.Name, agent.IsClone, agent.WorkspaceCreationJson is not null, agent.ProjectWorkspaces,
-        access >= AgentAccess.Read ? agent.LoginStatus : null);
+        access >= AgentAccess.Read ? agent.LoginStatus : null,
+        HarnessCheck.Failed(agent.State, agent.ExitCode));
 
     private static AgentGitIdentityDto GitIdentity(Agent agent, Guid userId, (string Username, string DisplayName)? name)
     {

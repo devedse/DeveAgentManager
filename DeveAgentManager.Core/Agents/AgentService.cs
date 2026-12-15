@@ -54,6 +54,19 @@ public sealed partial class AgentService(
         return agent;
     }
 
+    /// <summary>
+    /// Whether the agent's harness runs on its Runner now (<see cref="HarnessCheck"/>): after its start found it missing,
+    /// another agent's reinstall or the harness's own update may have finished since.
+    /// </summary>
+    public async Task<bool> HarnessRunsAsync(Agent agent, CancellationToken cancellationToken = default)
+    {
+        var harness = GetHarness(agent.HarnessId);
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var runner = await db.Runners.FirstOrDefaultAsync(r => r.Id == agent.RunnerId, cancellationToken) ?? throw new KeyNotFoundException("Runner not found.");
+        var result = await shell.RunAsync(runner, HarnessCheck.Probe(harness), TimeSpan.FromSeconds(90), cancellationToken);
+        return result.ExitCode == 0;
+    }
+
     internal async Task LoadDisplayAsync(ManagerDbContext db, IEnumerable<Agent> agents, CancellationToken ct)
     {
         var items = agents.ToList();
@@ -811,7 +824,8 @@ public sealed partial class AgentService(
                 {
                     agent.State = state;
                     agent.ExitCode = exitCode;
-                    agent.StateMessage = loginProblem ?? (state == AgentState.Exited ? $"The harness exited (code {exitCode}). Start it again to resume the conversation."
+                    agent.StateMessage = loginProblem ?? (HarnessCheck.Failed(state, exitCode) ? HarnessCheck.Message(_harnesses.GetValueOrDefault(agent.HarnessId)?.DisplayName ?? agent.HarnessId)
+                        : state == AgentState.Exited ? $"The harness exited (code {exitCode}). Start it again to resume the conversation."
                         : state == AgentState.Stopped ? agent.StateMessage : null);
                     agent.UpdatedAt = DateTime.UtcNow;
                     agent.Working = working;
@@ -1196,7 +1210,7 @@ public sealed partial class AgentService(
         var imageContext = $"export DAM_AGENT_ID={ShellQuote.Quote(agent.Id.ToString("N"))}; export DAM_SESSION_ID={ShellQuote.Quote(stored?.Id.ToString("N") ?? "")}; ";
         var launchFile = LaunchFile(agent.Id);
         var files = harness.LaunchFiles
-            .Append((launchFile, BuildLaunchFile(ownerEnvironment + accountEnvironment + imageContext, zone, harnessScript))).ToList();
+            .Append((launchFile, BuildLaunchFile(ownerEnvironment + accountEnvironment + imageContext, zone, HarnessCheck.Script(harness) + "\n" + harnessScript))).ToList();
         var script = BuildStartScript(agent.TmuxSession, agent.WorkingDirectory, launchFile, files, restart);
         logger.LogInformation("{Action} agent {Agent} on {Runner}", restart ? "Restarting" : "Starting", agent.Name, runner.Name);
         var result = await shell.RunAsync(runner, script, TimeSpan.FromMinutes(1), cancellationToken);

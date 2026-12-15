@@ -264,7 +264,8 @@ public sealed record AgentDto(
     bool IsClone = false,
     bool WorkspaceCreationPending = false,
     int Workspaces = 0,
-    AgentLoginStatusDto? LoginStatus = null);
+    AgentLoginStatusDto? LoginStatus = null,
+    bool HarnessMissing = false);
 
 /// <summary>Whether the configured login can be used on the next start, independently of Runner availability.</summary>
 public sealed record AgentLoginStatusDto(bool CanStart, string? Reason = null, bool StopPending = false);

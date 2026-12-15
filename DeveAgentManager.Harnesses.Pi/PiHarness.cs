@@ -40,6 +40,8 @@ public sealed class PiHarness : IHarness
 
     public string VersionCommand => "pi --version";
 
+    public string Program => "pi";
+
     /// <summary>pi's spinner line above the editor: "⠼ Working (medium effort)...".</summary>
     public string BusyPattern => "^[[:space:]]*(─)+[[:space:]]+(⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏) Working";
 

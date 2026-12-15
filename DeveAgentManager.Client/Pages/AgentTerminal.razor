@@ -215,9 +215,31 @@
         <div class="terminal-stopped">
             <EmptyState Icon="@Icons.Material.Rounded.PauseCircle" Title="@($"'{_agent.Name}' is not running")"
                         Text="@(_agent.Access >= AgentAccess.Write ? _agent.LoginStatus?.Reason ?? _agent.StateMessage ?? "Start it to continue. The harness resumes the same conversation." : $"{_agent.OwnerName} or someone with read-write access can start it.")">
+                @if (_agent.Access >= AgentAccess.Write && _agent.HarnessMissing && _agent.RunnerState == RunnerState.Ready)
+                {
+                    @* Its last start found the harness missing or broken (HarnessCheck): reinstall it, then start. *@
+                    <div class="help-heading harness-reinstall">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy" aria-busy="@(_reinstalling ? "true" : null)" OnClick="ReinstallAsync"
+                                   StartIcon="@(_reinstalling ? null : Icons.Material.Rounded.Build)">
+                            @if (_reinstalling)
+                            {
+                                <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />
+                                <span>Reinstalling @HarnessName…</span>
+                            }
+                            else
+                            {
+                                <span>Reinstall @HarnessName</span>
+                            }
+                        </MudButton>
+                        <HelpTip Label="reinstalling the harness">
+                            <p>Installs the latest @HarnessName on @_agent.RunnerName, as its update in the Runner's operations does, then starts this agent. It usually takes under a minute.</p>
+                            <p>Every agent on this Runner shares that install, so other agents that stopped for the same reason can be started again afterwards. If @HarnessName runs again by now, for example after another agent's reinstall, this agent just starts.</p>
+                        </HelpTip>
+                    </div>
+                }
                 @if (_agent.Access >= AgentAccess.Write)
                 {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(_busy || AgentTable.StartProblem(_agent) is not null)" title="@AgentTable.StartProblem(_agent)" OnClick="StartAsync">
+                    <MudButton Variant="@(_agent.HarnessMissing && _agent.RunnerState == RunnerState.Ready ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(_busy || AgentTable.StartProblem(_agent) is not null)" title="@AgentTable.StartProblem(_agent)" OnClick="StartAsync">
                         @(_agent.RunnerState == RunnerState.Ready ? "Start agent" : $"Runner is {_agent.RunnerState.ToString().ToLowerInvariant()}")
                     </MudButton>
                     <AgentSwitchMenu Agent="_agent" Switched="OnSwitchedAsync" Recovery="true" Disabled="_busy" />
@@ -343,6 +365,7 @@
         if (AgentId != requestedAgent) return;
         _agent = agent;
         _loadedAgentId = requestedAgent;
+        if (agent is not null) _harnessName = (await Api.InfoAsync()).Harnesses.FirstOrDefault(h => h.Id == agent.HarnessId)?.DisplayName;
         _sessionId = currentSession?.Id;
         _sessionTitle = currentSession?.Title;
         if (previous is not null && previous != AgentState.Running && _agent?.State == AgentState.Running)
@@ -390,6 +413,29 @@
     }
 
     private Task StartAsync() => RunAsync(() => Api.StartAgentAsync(AgentId), reconnect: true);
+
+    private bool _reinstalling;
+    private string? _harnessName;
+    private string HarnessName => _harnessName ?? _agent?.HarnessId ?? "the harness";
+
+    private async Task ReinstallAsync()
+    {
+        _reinstalling = true;
+        try
+        {
+            await RunAsync(async () =>
+            {
+                if (!await Api.ReinstallHarnessAsync(AgentId))
+                {
+                    Snackbar.Add($"{HarnessName} is still being installed on {_agent?.RunnerName}. Start the agent once it's done.", Severity.Info);
+                }
+            }, reconnect: true);
+        }
+        finally
+        {
+            _reinstalling = false;
+        }
+    }
 
     private async Task RestartAsync()
     {

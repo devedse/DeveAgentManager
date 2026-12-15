@@ -77,6 +77,9 @@ when you close the tab.
   security kernels by itself) or the operating system reports that a restart is needed. Its hover shows the running
   kernel and the kernel a restart updates to, as does the Runner page's update status. Update all lists and installs
   available kernels but never restarts the Runner.
+- Every agent start first checks that its harness runs (`claude --version` and the like). When an update was cut off
+  halfway and the harness is missing or broken, the agent's page says so and offers **Reinstall**, which installs it on
+  the Runner and starts the agent. See [Harness check](docs/harness-check.md).
 - Each Runner card on the Runners page and the top of a Runner's page have **Start** or **Stop**, **Restart** (stop,
   then start; running agents stop as with Stop) and **Update all** (the same as Re-run setup). Each is held for 3
   seconds to confirm instead of asking in a dialog; hovering one says what it does.

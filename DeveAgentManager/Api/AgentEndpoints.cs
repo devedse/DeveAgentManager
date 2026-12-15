@@ -1,6 +1,7 @@
 using DeveAgentManager.Contracts;
 using DeveAgentManager.Core.Agents;
 using DeveAgentManager.Core.Data;
+using DeveAgentManager.Core.Runners;
 using DeveAgentManager.Core.Sessions;
 using DeveAgentManager.Core.Users;
 
@@ -55,6 +56,27 @@ internal static class AgentEndpoints
         agents.MapPost("/{agentId:guid}/start", async (Guid agentId, bool? restart, AgentService service, CancellationToken ct) =>
         {
             await service.StartAsync(agentId, restart ?? false, ct);
+            return Results.NoContent();
+        }).RequireAgent(AgentAccess.Write);
+
+        // After a start found the agent's harness missing or broken (HarnessCheck): installs its latest version on the
+        // Runner, then starts the agent. One that runs again by now (another agent's reinstall, its own update finished)
+        // isn't installed again. Waits up to 80 seconds for the install; after that it goes on like any Runner operation,
+        // with its result in a notification, and the agent is started by hand.
+        agents.MapPost("/{agentId:guid}/harness/reinstall", async (Guid agentId, AgentService service, RunnerService runners, OperationNotifier notifier, CancellationToken ct) =>
+        {
+            var agent = await service.GetAsync(agentId, ct) ?? throw new KeyNotFoundException("Agent not found.");
+            if (!HarnessCheck.Failed(agent.State, agent.ExitCode)) throw new InvalidOperationException("Its harness isn't missing: start the agent.");
+            if (!await service.HarnessRunsAsync(agent, ct))
+            {
+                var runner = await runners.GetAsync(agent.RunnerId, ct) ?? throw new KeyNotFoundException("Runner not found.");
+                var install = runners.InstallHarness(runner.Id, agent.HarnessId);
+                notifier.Track(runner.Id, runner.Name, "install", install);
+                if (await Task.WhenAny(install, Task.Delay(TimeSpan.FromSeconds(80), ct)) != install) return Results.Accepted();
+                if (await install is { } error) throw new InvalidOperationException(error);
+            }
+
+            await service.StartAsync(agentId, false, ct);
             return Results.NoContent();
         }).RequireAgent(AgentAccess.Write);
 

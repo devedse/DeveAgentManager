@@ -586,6 +586,7 @@ public sealed class AgentMoveTests
         public string Description => "Disposable process used only in tests.";
         public string InstallScript => "true";
         public string VersionCommand => "true";
+        public string Program => "true";
         public IReadOnlyList<string> ConfigFiles => [];
         public string BuildLaunchScript(HarnessLaunch launch) => "printf 'launch\\n' >> " + ShellQuote.Quote(launches) + "\nexec sleep 600";
     }

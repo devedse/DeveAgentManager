@@ -74,6 +74,8 @@ public sealed class ClaudeHarness : IHarness
 
     public string VersionCommand => "claude --version | cut -d' ' -f1";
 
+    public string Program => "claude";
+
     /// <summary>
     /// Claude Code's spinner line, "✢ Clauding… (5s · ↓ 77 tokens)" (idle it becomes "✻ Cooked for 12s · done").
     /// Require the spinner at the start of the line: quoted busy phrases in prompts and replies aren't status lines.

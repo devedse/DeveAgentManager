@@ -265,6 +265,7 @@ public sealed class SessionLockTests
         public string Description => "Disposable process used only in tests.";
         public string InstallScript => "true";
         public string VersionCommand => "true";
+        public string Program => "true";
         public IReadOnlyList<string> ConfigFiles => [];
         public string BuildLaunchScript(HarnessLaunch launch) => "exec sleep 600";
     }

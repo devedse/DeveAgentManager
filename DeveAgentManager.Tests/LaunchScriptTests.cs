@@ -104,6 +104,65 @@ public sealed class LaunchScriptTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Every start first checks that the harness runs (HarnessCheck). A missing program, or one that fails (an update cut
+    /// off halfway leaves Claude Code's placeholder, which exits 1), stops the start with 127 and says why in the pane;
+    /// the harness's own script doesn't run. A working one starts as before.
+    /// </summary>
+    [Theory]
+    [InlineData("dam-test-no-such-harness", false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public void Start_ChecksTheHarnessRunsFirst(string program, bool runs)
+    {
+        if (!HasTmux())
+        {
+            return;
+        }
+
+        var harness = new CheckedHarness(program);
+        var marker = Path.Combine(_work, "starts");
+        Run(Script(HarnessCheck.Script(harness) + $"\nexec sh -c 'echo x >> {marker}; sleep 600'", restart: false));
+        if (runs)
+        {
+            WaitFor(() => Starts(marker) == 1);
+            return;
+        }
+
+        WaitFor(() => Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead}}'").Trim() == "1");
+        Assert.Equal(HarnessCheck.ExitCode.ToString(), Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead_status}}'").Trim());
+        // tmux keeps it just above its "Pane is dead" line, in the pane's history.
+        WaitFor(() => Tmux($"capture-pane -p -S -60 -t ={SessionName}:").Contains("Test Harness isn't installed on this Runner, or its install is broken.", StringComparison.Ordinal));
+        Assert.Equal(0, Starts(marker));
+        Assert.True(HarnessCheck.Failed(Core.Data.AgentState.Exited, HarnessCheck.ExitCode));
+        Assert.False(HarnessCheck.Failed(Core.Data.AgentState.Exited, 1));
+    }
+
+    /// <summary>The check uses each real harness's own program: the one its launch script starts.</summary>
+    [Fact]
+    public void EveryHarnessChecksTheProgramItStarts()
+    {
+        foreach (var harness in new IHarness[] { new ClaudeHarness(), new CodexHarness(), new GrokHarness(), new PiHarness() })
+        {
+            var launch = harness.BuildLaunchScript(new(Guid.NewGuid().ToString(), "check-test", _work, AgentId: _agentId));
+            Assert.Contains($"exec {harness.Program} ", launch);
+            Assert.Equal($"{harness.Program} --version", harness.ProgramCheck);
+            Assert.Contains($"timeout 60 {harness.Program} --version", HarnessCheck.Script(harness));
+        }
+    }
+
+    private sealed class CheckedHarness(string program) : IHarness
+    {
+        public string Id => "test";
+        public string DisplayName => "Test Harness";
+        public string Description => "Used only in tests.";
+        public string InstallScript => "true";
+        public string VersionCommand => "true";
+        public string Program => program;
+        public IReadOnlyList<string> ConfigFiles => [];
+        public string BuildLaunchScript(HarnessLaunch launch) => "exec sleep 600";
+    }
+
     /// <summary>The heredoc writes content as it is: nothing in it is expanded or ends it early.</summary>
     [Fact]
     public void LaunchFiles_ArriveAsTheyAre()

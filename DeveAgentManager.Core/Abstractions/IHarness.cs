@@ -22,6 +22,15 @@ public interface IHarness
     /// <summary>Prints the installed version.</summary>
     string VersionCommand { get; }
 
+    /// <summary>The program the launch script starts, as the Runner's PATH finds it, e.g. <c>claude</c>.</summary>
+    string Program { get; }
+
+    /// <summary>
+    /// Succeeds when the harness is installed and runs. Every start runs it first (<see cref="Agents.HarnessCheck"/>), after
+    /// <c>timeout 60</c>, so a plain command without shell syntax: by default the program's version.
+    /// </summary>
+    string ProgramCheck => $"{Program} --version";
+
     /// <summary>The npm package whose latest tag this harness installs; null when update detection is unsupported.</summary>
     string? UpdateNpmPackage => null;
 

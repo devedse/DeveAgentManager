@@ -228,6 +228,17 @@ public sealed partial class ManagerApi(HttpClient http, NavigationManager naviga
 
     public Task StartAgentAsync(Guid agentId, bool restart = false) => SendAsync(HttpMethod.Post, $"api/agents/{agentId}/start?restart={restart.ToString().ToLowerInvariant()}");
 
+    /// <summary>
+    /// Reinstalls the agent's missing harness on its Runner, then starts the agent. False when the install takes longer
+    /// and goes on by itself: the agent is then started by hand.
+    /// </summary>
+    public async Task<bool> ReinstallHarnessAsync(Guid agentId)
+    {
+        using var response = await ConfirmedAsync(() => SendRawAsync(HttpMethod.Post, $"api/agents/{agentId}/harness/reinstall", null));
+        await EnsureSuccessAsync(response);
+        return response.StatusCode != HttpStatusCode.Accepted;
+    }
+
     public Task StopAgentAsync(Guid agentId) => SendAsync(HttpMethod.Post, $"api/agents/{agentId}/stop");
 
     public Task<AgentDeletionDto> GetAgentDeletionAsync(Guid agentId) => GetAsync<AgentDeletionDto>($"api/agents/{agentId}/deletion");

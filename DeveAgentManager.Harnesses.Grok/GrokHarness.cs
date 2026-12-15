@@ -23,6 +23,8 @@ public sealed class GrokHarness(HttpMessageHandler? tokenHandler = null) : IHarn
     public string Description => "xAI's Grok Build CLI. Connect a Grok login or xAI API key under My settings → Harness logins.";
     public string Icon => """<path d="M5 3h4l10 18h-4L5 3Zm14 0h-4L5 21h4L19 3Z"/>""";
     public string VersionCommand => "grok --version";
+
+    public string Program => "grok";
     public string NewSessionId(Guid agentId) => Guid.CreateVersion7().ToString();
     public string BusyPattern => "^[[:space:]]*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*\\[stop\\]";
     public string InstallScript => $$"""

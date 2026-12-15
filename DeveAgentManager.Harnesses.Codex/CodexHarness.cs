@@ -105,6 +105,8 @@ public sealed class CodexHarness(HttpMessageHandler? tokenHandler = null) : IHar
 
     public string VersionCommand => "codex --version | awk '{print $NF}'";
 
+    public string Program => "codex";
+
     /// <summary>Codex's timed status line while working, compacting context or waiting for a background terminal, including truncated phone screens.</summary>
     public string BusyPattern => "^[[:space:]]*(◦|•) (Working|Compacting context|Waiting for background terminal) \\([0-9]";
 
