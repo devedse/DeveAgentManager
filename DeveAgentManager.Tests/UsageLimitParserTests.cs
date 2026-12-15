@@ -22,6 +22,44 @@ public sealed class UsageLimitParserTests
             AgentScreenDetector.Detect("codex", ChangedCodexReset, now).Status);
     }
 
+    /// <summary>
+    /// Codex 0.177 shows a banner above its composer after the rejection ("You're out of Codex messages", numbered
+    /// actions, "Press a number to choose"). It belongs to the input area: the rejection stays current, and its text
+    /// isn't part of the message. Its "› 1." action isn't a later prompt.
+    /// </summary>
+    [Fact]
+    public void CodexOutOfMessagesBannerKeepsTheRejectionCurrent()
+    {
+        var screen = AgentActivityTests.Screen("codex-out-of-messages-banner");
+        var now = new DateTime(2026, 12, 15, 0, 13, 0, DateTimeKind.Utc);
+        var parsed = UsageLimitParser.Parse("codex", screen, "Europe/Amsterdam", now)!;
+        Assert.Equal(new DateTime(2026, 12, 15, 3, 13, 0, DateTimeKind.Utc), parsed.ResetAt);
+        Assert.Equal("■ You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/ "
+            + "settings/usage to purchase more credits or try again at 4:13 AM.", parsed.Message);
+        Assert.Null(parsed.Detail);
+        Assert.Equal(DeveAgentManager.Contracts.AgentActivityStatus.UsageLimited, AgentScreenDetector.Detect("codex", screen, now).Status);
+
+        // Codex's other banner forms (its own snapshots): dismissible, with the hint wrapped over two lines, and with
+        // arrow navigation.
+        foreach (var banner in new[]
+        {
+            "  Usage limit reached\n  Your included usage is depleted.\n  Choose an action to continue.\n\n› 1. Open usage settings\n  2. View usage\n\n  Press a number to choose · esc to dismiss\n  · type to continue\n",
+            "  Usage limit reached\n\n› 1. Open usage settings\n  2. View usage\n\n  ↑↓ choose · enter select · esc dismiss · type to continue\n",
+            "  You're out of Codex messages\n  Your rate limit resets on 04:13.\n\n  esc to dismiss · type to continue\n",
+        })
+        {
+            var variant = screen.Replace("  You're out of Codex messages\n  Your rate limit resets on 04:13. Upgrade or use one of your rate limit resets now.\n\n› 1. Upgrade\n  2. Reset usage\n\n  Press a number to choose\n", banner);
+            Assert.NotEqual(screen, variant);
+            Assert.Equal(parsed.ResetAt, UsageLimitParser.Parse("codex", variant, "Europe/Amsterdam", now)?.ResetAt);
+        }
+
+        // A later prompt still makes it history, banner or not.
+        var answered = screen.Replace("\n  You're out of Codex messages", "\n› continue\n\n• Continuing with the second view.\n\n  You're out of Codex messages");
+        Assert.Null(UsageLimitParser.Parse("codex", answered, "Europe/Amsterdam", now));
+        // Without one of Codex's own key hints, numbered lines are not a banner: an option list in the conversation.
+        Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("  Press a number to choose\n", "  Pick one of these\n"), "Europe/Amsterdam", now));
+    }
+
     [Theory]
     [InlineData(" · 2 shells still running")]
     [InlineData(" · 1 shell still running")]

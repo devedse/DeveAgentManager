@@ -42,6 +42,40 @@ public static class UsageLimitParser
     }
     private static string CollapseWhitespace(string text) => string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    // Codex's key hints under a banner above its composer (codex-rs/tui/src/bottom_pane/actionable_banner.rs), wrapped or not.
+    private const string CodexBannerHint = @"^\s*(?:·\s*)?(?:Press a number to choose|↑↓ choose|enter select|esc (?:to )?dismiss|type to continue)"
+        + @"(?:\s*·\s*(?:Press a number to choose|↑↓ choose|enter select|esc (?:to )?dismiss|type to continue))*\s*$";
+
+    /// <summary>
+    /// Where a banner Codex shows above its composer begins, e.g. its offer when the usage limit is reached ("You're out
+    /// of Codex messages", "› 1. Upgrade", "2. Reset usage", "Press a number to choose"). It is part of the input area,
+    /// not the conversation. A title and description, numbered actions and one of Codex's own key hints, each block after
+    /// a blank line. Without such a hint there is no banner: the current prompt is returned.
+    /// </summary>
+    private static int CodexBannerStart(string[] lines, int prompt)
+    {
+        var i = prompt - 1;
+        while (i >= 0 && string.IsNullOrWhiteSpace(lines[i])) i--;
+        var hint = i;
+        while (i >= 0 && hint - i < 2 && Match(lines[i], CodexBannerHint).Success) i--;
+        if (i == hint) return prompt;
+        var start = i + 1;
+        while (i >= 0 && string.IsNullOrWhiteSpace(lines[i])) i--;
+        // Numbered actions, the selected one marked with ›.
+        var actions = i;
+        while (i >= 0 && actions - i < 9 && Match(lines[i], @"^\s*(?:›\s*)?[1-9]\.\s+\S").Success) i--;
+        if (i < actions)
+        {
+            start = i + 1;
+            while (i >= 0 && string.IsNullOrWhiteSpace(lines[i])) i--;
+        }
+        // Its title and description, after a blank line. Without one they can't be told from the conversation.
+        var header = i;
+        while (i >= 0 && header - i < 6 && !string.IsNullOrWhiteSpace(lines[i]) && !Match(lines[i], @"^\s*[›❯•●◦■⎿└⚠]").Success) i--;
+        if (i < header && i >= 0 && string.IsNullOrWhiteSpace(lines[i])) start = i + 1;
+        return start;
+    }
+
     public static UsageLimitRead Inspect(string harness, string screen, string? zone, DateTime now) =>
         UsageLimitRead.Capture(() => Parse(harness, screen, zone, now));
     public static UsageLimitRead InspectStored(string harness, string message, string? zone, DateTime observedAt) =>
@@ -79,11 +113,13 @@ public static class UsageLimitParser
         if (harness is not ("codex" or "claude")) return null;
         var prompt = Array.FindLastIndex(lines, IsPrompt);
         if (prompt < 0) return null;
+        // The conversation ends above a banner over Codex's composer.
+        var end = harness == "codex" ? CodexBannerStart(lines, prompt) : prompt;
         var prefix = harness == "codex"
             ? @"^\s*■\s*(?:Error running remote compac(?:t|tion) task:\s*)?You've hit your usage limit\b"
             : @"^\s*(?:[⎿■└]\s*)?(?:You've hit your (?:(?:session|weekly|monthly|Opus|Sonnet) )?limit\b|Claude (?:AI )?usage limit reached\b|Usage limit reached\b)";
         var start = -1;
-        for (var i = Math.Max(0, prompt - 16); i < prompt; i++)
+        for (var i = Math.Max(0, end - 16); i < end; i++)
             if (Match(lines[i], prefix).Success) start = i;
         // Below the prompt, Claude Code says it waits for the reset itself: on one line, or (newer versions) as
         // "⚠ Usage limit reached · limit resets 6:40pm" followed by "Continuing automatically at 6:40pm · esc to cancel".
@@ -94,7 +130,7 @@ public static class UsageLimitParser
             @"^\s*(?:[⎿■└]\s*|⚠\uFE0F?\s*)?(?:Usage limit (?:reached|reset)\s*·\s*)?continuing (?:automatically|shortly)\b").Success);
         if (start < 0 && nativeFooter is null) return null;
         // A later submitted prompt or assistant/tool output means this is an old error in the conversation.
-        var following = start < 0 ? [] : lines.Skip(start + 1).Take(prompt - start - 1).ToArray();
+        var following = start < 0 ? [] : lines.Skip(start + 1).Take(end - start - 1).ToArray();
         bool CompletedFooter(string line) => harness == "claude" && Match(line,
             @"^\s*[✻✢✽✶✳*] .+ for \d+[smh](?: \d+[smh])*\s*·\s*done \d{1,2}:\d{2}(?: [AP]M)?(?:\s*·\s*[1-9][0-9]* shells? still running)?\s*$").Success;
         // Claude Code's own notice about this limit ("● Usage limit reached · continuing automatically at 6:40pm") is
