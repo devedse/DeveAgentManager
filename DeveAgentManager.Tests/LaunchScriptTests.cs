@@ -129,7 +129,8 @@ public sealed class LaunchScriptTests : IDisposable
             return;
         }
 
-        WaitFor(() => Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead}}'").Trim() == "1");
+        // Some tmux versions report the pane dead a moment before its exit status.
+        WaitFor(() => Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead}}:#{{pane_dead_status}}'").Trim() is var state && state != "1:" && state.StartsWith("1:", StringComparison.Ordinal));
         Assert.Equal(HarnessCheck.ExitCode.ToString(), Tmux($"display-message -p -t ={SessionName}: '#{{pane_dead_status}}'").Trim());
         // tmux keeps it just above its "Pane is dead" line, in the pane's history.
         WaitFor(() => Tmux($"capture-pane -p -S -60 -t ={SessionName}:").Contains("Test Harness isn't installed on this Runner, or its install is broken.", StringComparison.Ordinal));
