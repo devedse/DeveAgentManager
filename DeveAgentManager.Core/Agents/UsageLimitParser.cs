@@ -45,17 +45,21 @@ public static class UsageLimitParser
     // Codex's key hints under a banner above its composer (codex-rs/tui/src/bottom_pane/actionable_banner.rs), wrapped or not.
     private const string CodexBannerHint = @"^\s*(?:·\s*)?(?:Press a number to choose|↑↓ choose|enter select|esc (?:to )?dismiss|type to continue)"
         + @"(?:\s*·\s*(?:Press a number to choose|↑↓ choose|enter select|esc (?:to )?dismiss|type to continue))*\s*$";
+    // The row Codex renders between that banner and its composer while commands run in the background
+    // ("2 background terminals running · /ps to view · /stop to close", codex-rs/tui/src/bottom_pane/unified_exec_footer.rs).
+    private const string CodexBelowBanner = @"^\s*[1-9][0-9]* background terminals? running\b";
 
     /// <summary>
     /// Where a banner Codex shows above its composer begins, e.g. its offer when the usage limit is reached ("You're out
     /// of Codex messages", "› 1. Upgrade", "2. Reset usage", "Press a number to choose"). It is part of the input area,
     /// not the conversation. A title and description, numbered actions and one of Codex's own key hints, each block after
-    /// a blank line. Without such a hint there is no banner: the current prompt is returned.
+    /// a blank line; Codex's background-terminal row can follow the hints. Without such a hint there is no banner: the
+    /// current prompt is returned.
     /// </summary>
     private static int CodexBannerStart(string[] lines, int prompt)
     {
         var i = prompt - 1;
-        while (i >= 0 && string.IsNullOrWhiteSpace(lines[i])) i--;
+        while (i >= 0 && (string.IsNullOrWhiteSpace(lines[i]) || (prompt - i <= 4 && Match(lines[i], CodexBelowBanner).Success))) i--;
         var hint = i;
         while (i >= 0 && hint - i < 2 && Match(lines[i], CodexBannerHint).Success) i--;
         if (i == hint) return prompt;

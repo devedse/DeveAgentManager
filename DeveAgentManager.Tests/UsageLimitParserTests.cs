@@ -60,6 +60,27 @@ public sealed class UsageLimitParserTests
         Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("  Press a number to choose\n", "  Pick one of these\n"), "Europe/Amsterdam", now));
     }
 
+    [Fact]
+    public void CodexOutOfMessagesBannerOverBackgroundTerminalsKeepsTheRejectionCurrent()
+    {
+        // Codex 0.178 with background commands: its "2 background terminals running" row sits between the banner's
+        // key hint and the composer, and the rejection was repeated after a continue.
+        var screen = AgentActivityTests.Screen("codex-out-of-messages-banner-background");
+        var now = new DateTime(2026, 12, 19, 3, 30, 0, DateTimeKind.Utc);
+        var parsed = UsageLimitParser.Parse("codex", screen, "Europe/Amsterdam", now)!;
+        Assert.Equal(new DateTime(2026, 12, 19, 5, 38, 0, DateTimeKind.Utc), parsed.ResetAt);
+        Assert.Equal("■ You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/ "
+            + "usage to purchase more credits or try again at 6:38 AM.", parsed.Message);
+        Assert.Null(parsed.Detail);
+        var detection = AgentScreenDetector.Detect("codex", screen, now);
+        Assert.Equal(DeveAgentManager.Contracts.AgentActivityStatus.UsageLimited, detection.Status);
+
+        // The row alone is no banner: without Codex's key hint the numbered lines are conversation.
+        Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("  Press a number to choose\n", "  Pick one of these\n"), "Europe/Amsterdam", now));
+        // A reply after the rejection still makes it history.
+        Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("\n\n  You're out of Codex messages", "\n\n• Pulled and reviewed.\n\n  You're out of Codex messages"), "Europe/Amsterdam", now));
+    }
+
     [Theory]
     [InlineData(" · 2 shells still running")]
     [InlineData(" · 1 shell still running")]
