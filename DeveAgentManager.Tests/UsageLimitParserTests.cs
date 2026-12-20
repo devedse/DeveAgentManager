@@ -53,9 +53,14 @@ public sealed class UsageLimitParserTests
             Assert.Equal(parsed.ResetAt, UsageLimitParser.Parse("codex", variant, "Europe/Amsterdam", now)?.ResetAt);
         }
 
-        // A later prompt still makes it history, banner or not.
+        // A later prompt still makes the rejection history. Codex's usage-limit banner itself is current (Codex removes it
+        // once usage is back), so the limit stays, with the banner's own text and reset.
         var answered = screen.Replace("\n  You're out of Codex messages", "\n› continue\n\n• Continuing with the second view.\n\n  You're out of Codex messages");
-        Assert.Null(UsageLimitParser.Parse("codex", answered, "Europe/Amsterdam", now));
+        var current = UsageLimitParser.Parse("codex", answered, "Europe/Amsterdam", now)!;
+        Assert.Equal("You're out of Codex messages Your rate limit resets on 04:13. Upgrade or use one of your rate limit resets now.", current.Message);
+        Assert.Equal(parsed.ResetAt, current.ResetAt);
+        // Another banner over the composer is no limit.
+        Assert.Null(UsageLimitParser.Parse("codex", answered.Replace("You're out of Codex messages", "Keep using Daybreak mode"), "Europe/Amsterdam", now));
         // Without one of Codex's own key hints, numbered lines are not a banner: an option list in the conversation.
         Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("  Press a number to choose\n", "  Pick one of these\n"), "Europe/Amsterdam", now));
     }
@@ -77,8 +82,55 @@ public sealed class UsageLimitParserTests
 
         // The row alone is no banner: without Codex's key hint the numbered lines are conversation.
         Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("  Press a number to choose\n", "  Pick one of these\n"), "Europe/Amsterdam", now));
-        // A reply after the rejection still makes it history.
-        Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("\n\n  You're out of Codex messages", "\n\n• Pulled and reviewed.\n\n  You're out of Codex messages"), "Europe/Amsterdam", now));
+        // A reply after the rejection makes it history; the banner is still the current limit.
+        var replied = screen.Replace("\n\n  You're out of Codex messages", "\n\n• Pulled and reviewed.\n\n  You're out of Codex messages");
+        Assert.StartsWith("You're out of Codex messages Your rate limit resets on 06:38.", UsageLimitParser.Parse("codex", replied, "Europe/Amsterdam", now)!.Message);
+        Assert.Null(UsageLimitParser.Parse("codex", replied.Replace("You're out of Codex messages", "Keep using Daybreak mode"), "Europe/Amsterdam", now));
+    }
+
+    [Fact]
+    public void CodexUsageLimitBannerWithoutRejectionIsTheCurrentLimit()
+    {
+        // After a switch to Codex (codex-cli 0.178.0), Codex printed no rejection: only its banner, from its account read.
+        var screen = AgentActivityTests.Screen("codex-out-of-messages-banner-only");
+        var now = new DateTime(2026, 12, 20, 15, 35, 0, DateTimeKind.Utc);
+        var parsed = UsageLimitParser.Parse("codex", screen, "Europe/Amsterdam", now)!;
+        Assert.Equal("You're out of Codex messages Your rate limit resets on 17:59. To continue using Codex, add credits or upgrade to Pro today.", parsed.Message);
+        Assert.Equal(new DateTime(2026, 12, 20, 16, 59, 0, DateTimeKind.Utc), parsed.ResetAt);
+        Assert.Equal("Europe/Amsterdam", parsed.TimeZoneId);
+        Assert.Null(parsed.Detail);
+        Assert.False(parsed.NativeAutoContinue);
+        Assert.Equal(DeveAgentManager.Contracts.AgentActivityStatus.UsageLimited, AgentScreenDetector.Detect("codex", screen, now).Status);
+        // The stored message gives the same reset, anchored to when it was seen.
+        var stored = UsageLimitParser.InspectStored("codex", parsed.Message, "Europe/Amsterdam", now);
+        Assert.True(stored.Available);
+        Assert.Equal(parsed, stored.Limit);
+
+        // Codex's other clock and another day: "5:59 PM", " on 21 Dec".
+        foreach (var (time, reset) in new[]
+        {
+            ("5:59 PM", new DateTime(2026, 12, 20, 16, 59, 0, DateTimeKind.Utc)),
+            ("17:59 on 21 Dec", new DateTime(2026, 12, 21, 16, 59, 0, DateTimeKind.Utc)),
+            ("9:05 AM on 2 Jan", new DateTime(2027, 1, 2, 8, 5, 0, DateTimeKind.Utc)),
+        })
+        {
+            var variant = UsageLimitParser.Parse("codex", screen.Replace("resets on 17:59.", $"resets on {time}."), "Europe/Amsterdam", now)!;
+            Assert.Equal(reset, variant.ResetAt);
+            Assert.Equal(reset, UsageLimitParser.ParseStored("codex", variant.Message, "Europe/Amsterdam", now)!.ResetAt);
+        }
+        // Codex's test copy, without a reset: still a limit, its time chosen by hand.
+        var depleted = UsageLimitParser.Parse("codex", screen.Replace("  You're out of Codex messages\n  Your rate limit resets on 17:59. To continue using Codex, add credits or upgrade to Pro today.",
+            "  Usage limit reached\n  Choose how to continue."), "Europe/Amsterdam", now)!;
+        Assert.Equal("Usage limit reached Choose how to continue.", depleted.Message);
+        Assert.Null(depleted.ResetAt);
+        Assert.NotNull(depleted.Detail);
+
+        // Not a usage limit: another banner, and numbered lines without Codex's key hint (conversation).
+        Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("You're out of Codex messages", "You're now using Luna, a faster model for simpler tasks."), "Europe/Amsterdam", now));
+        Assert.Null(UsageLimitParser.Parse("codex", screen.Replace("  Press a number to choose\n", "  Pick one of these\n"), "Europe/Amsterdam", now));
+        // Once usage is back Codex removes the banner: no limit.
+        var recovered = screen[..screen.IndexOf("  You're out of Codex messages", StringComparison.Ordinal)] + screen[screen.IndexOf("› Ask Codex", StringComparison.Ordinal)..];
+        Assert.Null(UsageLimitParser.Parse("codex", recovered, "Europe/Amsterdam", now));
     }
 
     [Theory]

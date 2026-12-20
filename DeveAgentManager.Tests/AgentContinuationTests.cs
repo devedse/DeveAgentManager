@@ -163,6 +163,32 @@ public sealed class AgentContinuationTests
     }
 
     [Fact]
+    public async Task CodexBannerLimit_StillContinuesAfterCodexRemovesTheBannerAtTheReset()
+    {
+        // Codex's usage-limit banner, without a printed rejection, is the limit; Codex removes it by itself once its
+        // account read says usage is back. That is no reply: the automatic continue is still sent, once.
+        await using var rig = await Rig.Create();
+        var banner = AgentActivityTests.Screen("codex-out-of-messages-banner-only").Replace("resets on 17:59.", "resets on 14:30.");
+        rig.Terminal.Screen = rig.Terminal.Screen with { Screen = banner };
+        await rig.Service.SetAutomaticAsync(rig.Id, true, null, Ct);
+        await rig.Service.RefreshAsync(rig.Id, Ct);
+        var scheduled = (await rig.Service.GetAsync(rig.Id, Ct))!;
+        Assert.Equal("Scheduled", scheduled.Status);
+        Assert.Equal(new DateTime(2026, 9, 30, 14, 31, 0, DateTimeKind.Utc), scheduled.ContinueAt);
+
+        rig.Terminal.Screen = rig.Terminal.Screen with
+        { Screen = banner[..banner.IndexOf("  You're out of Codex messages", StringComparison.Ordinal)] + banner[banner.IndexOf("› Ask Codex", StringComparison.Ordinal)..] };
+        rig.Clock.Utc = new DateTimeOffset(2026, 9, 30, 14, 30, 5, TimeSpan.Zero);
+        await rig.Service.RefreshAsync(rig.Id, Ct);
+        Assert.Equal("Scheduled", await rig.StatusAsync());
+        Assert.Equal(0, rig.Terminal.Sends);
+        rig.Clock.Utc = rig.Clock.Utc.AddMinutes(1);
+        await rig.Service.RefreshAsync(rig.Id, Ct);
+        await rig.Service.RefreshAsync(rig.Id, Ct);
+        Assert.Equal(1, rig.Terminal.Sends);
+    }
+
+    [Fact]
     public async Task ChangedWordingWithSameResetDoesNotLoseUnsentAutomaticReservation()
     {
         await using var rig = await Rig.Create();

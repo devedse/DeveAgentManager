@@ -80,6 +80,23 @@ public static class UsageLimitParser
         return start;
     }
 
+    // Titles of Codex's banner when the account is out of usage. The backend sends its copy; these are the ones seen
+    // ("You're out of Codex messages", codex-cli 0.177/0.178) and in Codex's own tests ("Usage limit reached").
+    private const string CodexLimitBannerTitle = @"(?:You're out of Codex messages|Usage limit reached)";
+
+    /// <summary>
+    /// Codex's usage-limit banner on its own, e.g. after switching to Codex or starting it while the account is out of
+    /// usage, when no rejection was printed. Codex shows it while its account read (every 5 to 60 seconds) says usage is
+    /// exhausted and removes it once usage is back, so it is current by itself; text above it is no later output.
+    /// </summary>
+    private static ParsedUsageLimit? ParseCodexLimitBanner(string[] lines, int banner, int prompt, string? processTimeZone, DateTime nowUtc)
+    {
+        if (banner >= prompt || !Match(lines[banner], @"^\s*" + CodexLimitBannerTitle + @"\s*$").Success) return null;
+        // The title and description, up to the blank line above its actions.
+        var header = lines.Skip(banner).Take(Math.Min(6, prompt - banner)).TakeWhile(line => !string.IsNullOrWhiteSpace(line));
+        return ParseMessage("codex", CollapseWhitespace(string.Join(" ", header)), processTimeZone, nowUtc, false);
+    }
+
     public static UsageLimitRead Inspect(string harness, string screen, string? zone, DateTime now) =>
         UsageLimitRead.Capture(() => Parse(harness, screen, zone, now));
     public static UsageLimitRead InspectStored(string harness, string message, string? zone, DateTime observedAt) =>
@@ -132,7 +149,9 @@ public static class UsageLimitParser
             @"^\s*(?:[⎿■└]\s*|⚠\uFE0F?\s*)?Usage limit (?:reached|reset)\s*·\s*(?:continuing (?:automatically|shortly)|limit resets\b)").Success);
         var footerContinues = footer.Any(line => Match(line,
             @"^\s*(?:[⎿■└]\s*|⚠\uFE0F?\s*)?(?:Usage limit (?:reached|reset)\s*·\s*)?continuing (?:automatically|shortly)\b").Success);
-        if (start < 0 && nativeFooter is null) return null;
+        // Without a current rejection, Codex's own usage-limit banner still says the limit is reached.
+        ParsedUsageLimit? NoRejection() => harness == "codex" ? ParseCodexLimitBanner(lines, end, prompt, processTimeZone, nowUtc) : null;
+        if (start < 0 && nativeFooter is null) return NoRejection();
         // A later submitted prompt or assistant/tool output means this is an old error in the conversation.
         var following = start < 0 ? [] : lines.Skip(start + 1).Take(end - start - 1).ToArray();
         bool CompletedFooter(string line) => harness == "claude" && Match(line,
@@ -141,7 +160,7 @@ public static class UsageLimitParser
         // part of it, not later output. "● Usage limit reset" is not: the limit is over.
         bool LimitNotice(string line) => harness == "claude" && Match(line,
             @"^\s*●\s*Usage limit reached(?: again)?\s*·\s*continuing (?:automatically|shortly)\b").Success;
-        if (following.Any(line => !CompletedFooter(line) && !LimitNotice(line) && Match(line, @"^\s*[›❯•●◦■⎿└✻✢✽✶✳*]").Success)) return null;
+        if (following.Any(line => !CompletedFooter(line) && !LimitNotice(line) && Match(line, @"^\s*[›❯•●◦■⎿└✻✢✽✶✳*]").Success)) return NoRejection();
         bool StatusFooter(string line) => harness == "codex" && Match(line,
             @"^\s*(?:⚠\uFE0F?|[0-9]+ background terminals? running\b|(?:5h|weekly)\s+(?:limit:\s*)?[0-9]+%\s+left\b)").Success;
         var message = CollapseWhitespace(start < 0 ? nativeFooter! : string.Join(" ", new[] { lines[start] }
@@ -172,9 +191,21 @@ public static class UsageLimitParser
             message = Replace(message, @"\s+(?:↳\s*Recap:|\d+ background terminals? running\b|⚠\uFE0F?).*$", "",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Trim();
         Bound(message, 1800, "message-length");
-        var marker = Match(message, @"(?:try again at|will reset at|\bresets|continuing automatically at)\s+(?<reset>.+)$");
-        if (!marker.Success) return new(message, null, processTimeZone, native, "No unambiguous reset time was found. Choose a reset date and time or a continuation duration.");
-        var reset = marker.Groups["reset"].Value.Split('·')[0].Trim().TrimEnd('.');
+        string reset;
+        if (harness == "codex" && Match(message, "^" + CodexLimitBannerTitle + " ").Success)
+        {
+            // Codex writes the banner's reset itself (status/helpers.rs format_reset_timestamp): "17:59" or "5:59 PM",
+            // followed by " on 21 Dec" when it is another day. The words around it are the backend's.
+            var at = Match(message, @"\bresets on (?<time>\d{1,2}:\d{2}(?: ?[ap]m)?)(?: on (?<day>\d{1,2}) (?<month>[a-z]{3}))?(?:[.,;]|\s|$)");
+            if (!at.Success) return NoReset();
+            reset = at.Groups["day"].Success ? $"{at.Groups["month"].Value} {at.Groups["day"].Value} {at.Groups["time"].Value}" : at.Groups["time"].Value;
+        }
+        else
+        {
+            var marker = Match(message, @"(?:try again at|will reset at|\bresets|continuing automatically at)\s+(?<reset>.+)$");
+            if (!marker.Success) return NoReset();
+            reset = marker.Groups["reset"].Value.Split('·')[0].Trim().TrimEnd('.');
+        }
         // Claude can append a subscription action on the same or a wrapped line. It is not part of
         // the reset timestamp. Keep it in Message, but remove only this known suffix when parsing.
         if (harness == "claude")
@@ -248,5 +279,7 @@ public static class UsageLimitParser
 
         ParsedUsageLimit Unknown() => new(message, null, zoneId, native,
             "The reset date or time is uncertain. Choose the reset time manually before scheduling.");
+        ParsedUsageLimit NoReset() => new(message, null, processTimeZone, native,
+            "No unambiguous reset time was found. Choose a reset date and time or a continuation duration.");
     }
 }
