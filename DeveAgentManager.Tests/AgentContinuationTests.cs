@@ -189,6 +189,25 @@ public sealed class AgentContinuationTests
     }
 
     [Fact]
+    public async Task AutomaticModeWaitsAgainWhenADetectedLimitIsGone()
+    {
+        // A limit seen once, gone at the next check: automatic mode doesn't keep describing it.
+        await using var rig = await Rig.Create();
+        rig.Terminal.Screen = rig.Terminal.Screen with { Screen = UsageLimitParserTests.Codex("an unknown time") };
+        await rig.Service.SetAutomaticAsync(rig.Id, true, null, Ct);
+        await rig.Service.RefreshAsync(rig.Id, Ct);
+        Assert.Equal("The reset time is uncertain. Switch to a one-time schedule to choose it manually.", (await rig.Service.GetAutomaticAsync(rig.Id, Ct)).Detail);
+        ReadyWithoutLimit(rig);
+        rig.Clock.Utc = rig.Clock.Utc.AddSeconds(5);
+        await rig.Service.RefreshAsync(rig.Id, Ct);
+        Assert.Equal("Cleared", await rig.StatusAsync());
+        var automatic = await rig.Service.GetAutomaticAsync(rig.Id, Ct);
+        Assert.True(automatic.Enabled);
+        Assert.Equal("Waiting for a detected usage limit.", automatic.Detail);
+        Assert.Equal(0, rig.Terminal.Sends);
+    }
+
+    [Fact]
     public async Task ChangedWordingWithSameResetDoesNotLoseUnsentAutomaticReservation()
     {
         await using var rig = await Rig.Create();

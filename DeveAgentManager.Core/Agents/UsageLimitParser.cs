@@ -134,8 +134,11 @@ public static class UsageLimitParser
         if (harness is not ("codex" or "claude")) return null;
         var prompt = Array.FindLastIndex(lines, IsPrompt);
         if (prompt < 0) return null;
+        // Codex draws a line above (and below) its composer when its prompt has no background colour, e.g. when it
+        // couldn't read the terminal's (codex-rs/tui/src/bottom_pane/chat_composer.rs, Borders::TOP | Borders::BOTTOM).
+        var composer = harness == "codex" && prompt > 0 && IsBox(lines[prompt - 1]) ? prompt - 1 : prompt;
         // The conversation ends above a banner over Codex's composer.
-        var end = harness == "codex" ? CodexBannerStart(lines, prompt) : prompt;
+        var end = harness == "codex" ? CodexBannerStart(lines, composer) : prompt;
         var prefix = harness == "codex"
             ? @"^\s*■\s*(?:Error running remote compac(?:t|tion) task:\s*)?You've hit your usage limit\b"
             : @"^\s*(?:[⎿■└]\s*)?(?:You've hit your (?:(?:session|weekly|monthly|Opus|Sonnet) )?limit\b|Claude (?:AI )?usage limit reached\b|Usage limit reached\b)";
@@ -150,7 +153,7 @@ public static class UsageLimitParser
         var footerContinues = footer.Any(line => Match(line,
             @"^\s*(?:[⎿■└]\s*|⚠\uFE0F?\s*)?(?:Usage limit (?:reached|reset)\s*·\s*)?continuing (?:automatically|shortly)\b").Success);
         // Without a current rejection, Codex's own usage-limit banner still says the limit is reached.
-        ParsedUsageLimit? NoRejection() => harness == "codex" ? ParseCodexLimitBanner(lines, end, prompt, processTimeZone, nowUtc) : null;
+        ParsedUsageLimit? NoRejection() => harness == "codex" ? ParseCodexLimitBanner(lines, end, composer, processTimeZone, nowUtc) : null;
         if (start < 0 && nativeFooter is null) return NoRejection();
         // A later submitted prompt or assistant/tool output means this is an old error in the conversation.
         var following = start < 0 ? [] : lines.Skip(start + 1).Take(end - start - 1).ToArray();

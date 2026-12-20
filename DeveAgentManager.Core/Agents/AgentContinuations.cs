@@ -424,6 +424,8 @@ public sealed class AgentContinuations(IDbContextFactory<ManagerDbContext> facto
             }
             row.Status = "Cleared";
             row.ContinueAt = null;
+            // Don't leave "Usage limit detected" behind for a limit that is gone.
+            if (policy is { Enabled: true }) policy.Detail = "Waiting for a detected usage limit.";
         }
         else
         {

@@ -89,6 +89,33 @@ public sealed class UsageLimitParserTests
     }
 
     [Fact]
+    public void CodexComposerBorderIsNotPartOfTheConversation()
+    {
+        // When Codex's prompt has no background colour (it couldn't read the terminal's), it draws a line above and
+        // below its composer. The banner over it is still recognized, and the line is never part of a message.
+        var screen = AgentActivityTests.Screen("codex-out-of-messages-banner-bordered");
+        var now = new DateTime(2026, 12, 20, 17, 37, 0, DateTimeKind.Utc);
+        var parsed = UsageLimitParser.Parse("codex", screen, "Europe/Amsterdam", now)!;
+        Assert.Equal("■ You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage "
+            + "to purchase more credits or try again at 11:01 PM.", parsed.Message);
+        Assert.Equal(new DateTime(2026, 12, 20, 22, 1, 0, DateTimeKind.Utc), parsed.ResetAt);
+        Assert.Equal(DeveAgentManager.Contracts.AgentActivityStatus.UsageLimited, AgentScreenDetector.Detect("codex", screen, now).Status);
+
+        // The banner alone, and the rejection alone, over the bordered composer.
+        var bannerStart = screen.IndexOf("  You're out of Codex messages", StringComparison.Ordinal);
+        var border = screen.IndexOf('─');
+        var bannerOnly = screen[..screen.IndexOf("■ You", StringComparison.Ordinal)] + screen[bannerStart..];
+        Assert.Equal("You're out of Codex messages Your rate limit resets on 23:01. To continue using Codex, add credits or upgrade to Pro today.",
+            UsageLimitParser.Parse("codex", bannerOnly, "Europe/Amsterdam", now)!.Message);
+        var rejectionOnly = screen[..bannerStart] + screen[border..];
+        var rejection = UsageLimitParser.Parse("codex", rejectionOnly, "Europe/Amsterdam", now)!;
+        Assert.Equal(parsed.Message, rejection.Message);
+        Assert.Equal(parsed.ResetAt, rejection.ResetAt);
+        // Once Codex removes the banner and the rejection is answered, there is no limit.
+        Assert.Null(UsageLimitParser.Parse("codex", rejectionOnly.Replace("PM.\n", "PM.\n\n› continue\n\n• Resumed.\n"), "Europe/Amsterdam", now));
+    }
+
+    [Fact]
     public void CodexUsageLimitBannerWithoutRejectionIsTheCurrentLimit()
     {
         // After a switch to Codex (codex-cli 0.178.0), Codex printed no rejection: only its banner, from its account read.
