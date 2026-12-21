@@ -72,6 +72,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<SessionFiles>();
         services.AddHostedService(sp => sp.GetRequiredService<SessionFiles>());
         services.AddSingleton<Accounts.AccountService>();
+        services.AddSingleton<Accounts.LoginUsageService>();
+        services.AddHostedService<Accounts.LoginUsageMonitor>();
         services.AddHostedService<Accounts.AccountEnforcement>();
         services.AddHostedService<AccessExpiryService>();
         services.AddSingleton<AgentService>();

@@ -1,0 +1,164 @@
+@inherits LiveComponent
+@inject UsageClient Client
+
+@* One login's week: how fast it was used, its 5-hour windows and the conversations that used it. *@
+<MudDialog Class="lu-dialog">
+    <TitleContent>
+        <div class="lu-id">
+            @if (_detail?.Login is { } title)
+            {
+                <span class="lu-logo"><HarnessLogo HarnessId="@title.HarnessId" /></span>
+                <span class="lu-id-text"><MudText Typo="Typo.h6" Class="lu-name">@title.Name</MudText>
+                    <span class="lu-sub">@string.Join(" · ", new[] { title.Username, title.Plan, UsageText.Agents(title.AgentCount), title.ReadAt is { } read ? $"read {read.Humanize()}" : null }.OfType<string>())</span></span>
+            }
+            else { <MudText Typo="Typo.h6">Usage</MudText> }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <LoadingSection Loaded="Loaded" Error="@LoadError" Retry="RetryAsync" Label="Loading this login's usage">
+        <Placeholder><Skeleton Height="220px" /><SkeletonList Rows="2" /></Placeholder>
+        <ChildContent>
+            @{ var login = _detail!.Login; }
+            <p class="lu-story">@Story()</p>
+            @if (login.Problem is not null) { <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@login.Problem</MudAlert> }
+            @if (_start is { } start && login.Week is { ResetsAt: { } reset } week)
+            {
+                <h3 class="lu-h3">This @UsageText.Period(week).ToLowerInvariant()</h3>
+                <div class="lu-chart" role="img" aria-label="@Story()">
+                    <div class="lu-chart-y" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+                    <div class="lu-plot">
+                        @foreach (var day in _days) { <i class="lu-day" style="@Left(day.At)"></i> }
+                        @if (login.RunsOutAt is { } empty && !login.CanExceed) { <i class="lu-empty" style="@($"left:{Css(X(empty))}%;right:0")"></i> }
+                        <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="@UsageText.Color(login, week)">
+                            <line class="lu-even" x1="0" y1="100" x2="100" y2="0" />
+                            <path class="lu-area" d="@($"{_line} V100 H0 Z")" />
+                            <path class="lu-line" d="@_line" />
+                            @if (login.RunsOutAt is { } at) { <line class="lu-ahead" x1="@Css(X(_now))" y1="@Css(100 - week.UsedPercent)" x2="@Css(X(at))" y2="0" /> }
+                        </svg>
+                        <i class="@($"lu-here {UsageText.Color(login, week)}")" style="@($"left:{Css(X(_now))}%;top:{Css(100 - Math.Min(100, week.UsedPercent))}%")"></i>
+                        <span class="@($"lu-chart-label {(X(_now) > 70 ? "lu-before" : "")}")" style="@($"left:{Css(X(_now))}%;top:{Css(Math.Clamp(100 - week.UsedPercent, 4, 88))}%")"><b>@UsageText.Percent(week.UsedPercent) now</b></span>
+                        @* Hovering shows what was used by then. *@
+                        @foreach (var slice in _slices) { <i class="lu-slice" style="@($"left:{Css(slice.From)}%;width:{Css(slice.To - slice.From)}%")" title="@slice.Tip"></i> }
+                    </div>
+                    <div class="lu-chart-x" aria-hidden="true">@foreach (var day in _days) { <span style="@Left(day.At)">@day.Name<s>@day.Number</s></span> }</div>
+                </div>
+                <div class="lu-legend lu-chart-legend" aria-hidden="true"><span><i class="lu-dash"></i>Even pace</span>@if (login.RunsOutAt is not null) { <span><i class="lu-seg-wait"></i>Nothing left</span> }</div>
+                @if (_detail.ShortWindows.Count > 0)
+                {
+                    <h3 class="lu-h3">5-hour windows</h3>
+                    <span class="lu-sub">@(_cost is { } cost ? $"A full window takes about {UsageText.Percent(cost)} of the week." : "How much of each was used.")</span>
+                    <div class="lu-chart lu-chart-low">
+                        <div class="lu-chart-y" aria-hidden="true"><span>100%</span><span></span><span>0%</span></div>
+                        <div class="lu-plot">
+                            @foreach (var day in _days) { <i class="lu-day" style="@Left(day.At)"></i> }
+                            @foreach (var window in _detail.ShortWindows)
+                            {
+                                var from = window.ResetsAt!.Value.AddMinutes(-window.Minutes);
+                                <i class="@($"lu-window {(UsageText.UsedUp(window) ? "lu-full" : "lu-ok")}")" style="@($"left:{Css(X(from))}%;width:calc({Css(X(window.ResetsAt.Value) - X(from))}% - 1px);height:{Css(Math.Clamp(window.UsedPercent, 2, 100))}%")"
+                                   title="@($"{When(from)} to {UsageText.Local(window.ResetsAt.Value, Client.Zone):HH:mm}: {UsageText.Percent(window.UsedPercent)}{(UsageText.UsedUp(window) ? ", limit reached" : "")}")"></i>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+            @if (_detail.Conversations.Count > 0)
+            {
+                <div class="help-heading"><h3 class="lu-h3">Conversations that used it</h3>
+                    <HelpTip Label="Conversations that used it"><p>Subscriptions only report a total. The split is an estimate from the tokens recorded in each conversation this week.</p></HelpTip></div>
+                <div class="lu-conversations">
+                    @foreach (var share in _detail.Conversations.Take(8))
+                    {
+                        <UsageShareRow Share="share" HarnessId="@login.HarnessId" Detail="@(share.AgentName ?? "")" Max="_detail.Conversations[0].Percent" Href="@(share.SessionId is { } id ? $"sessions/{id}" : null)" />
+                    }
+                </div>
+            }
+        </ChildContent>
+        </LoadingSection>
+    </DialogContent>
+    <DialogActions><MudButton OnClick="() => Dialog.Close()">Close</MudButton></DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid AccountId { get; set; }
+
+    private LoginUsageDetailDto? _detail;
+    private DateTime _now;
+    private DateTime? _start;
+    private double _minutes = 1;
+    private double? _cost;
+    private string _line = "";
+    private List<(DateTime At, string Name, string Number)> _days = [];
+    private List<(double From, double To, string Tip)> _slices = [];
+
+    public static Task ShowAsync(IDialogService dialogs, Guid accountId) => dialogs.ShowAsync<LoginUsageDialog>(null,
+        new DialogParameters<LoginUsageDialog> { { d => d.AccountId, accountId } }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true });
+
+    protected override bool ShowsLoginUsage => true;
+    protected override bool IsRelevant(ManagerEvent managerEvent) => managerEvent.Kind == ManagerEventKind.LoginUsageChanged;
+
+    protected override async Task LoadAsync()
+    {
+        var detail = await Api.GetLoginUsageAsync(AccountId);
+        // Also gives the time zone.
+        await Client.ListAsync();
+        _detail = detail;
+        _now = DateTime.UtcNow;
+        _start = null;
+        if (detail.Login.Week is not { ResetsAt: { } reset } week) return;
+        _minutes = week.Minutes;
+        var start = reset.AddMinutes(-week.Minutes);
+        _start = start;
+
+        // Steps: what was used stays used until the next reading.
+        var path = new System.Text.StringBuilder("M0 100");
+        _slices = [];
+        var (used, since) = (0d, 0d);
+        foreach (var point in detail.Points.Append(new UsagePointDto(_now, week.UsedPercent)).Where(p => p.At >= start && p.At <= _now))
+        {
+            var x = X(point.At);
+            if (x > since) _slices.Add((since, x, $"{When(point.At)}: {UsageText.Percent(used)}"));
+            since = x;
+            // Readings of different agents can be a moment apart; the total never goes down within a week.
+            used = Math.Max(used, Math.Min(100, point.UsedPercent));
+            path.Append($" H{Css(x)} V{Css(100 - used)}");
+        }
+        _line = path.ToString();
+
+        _days = [];
+        var step = week.Minutes > 8 * 24 * 60 ? 5 : 1;
+        for (var day = UsageText.Local(start, Client.Zone).Date.AddDays(1); ; day = day.AddDays(step))
+        {
+            if (Client.Zone.IsInvalidTime(day)) day = day.AddHours(1);
+            var at = TimeZoneInfo.ConvertTimeToUtc(day, Client.Zone);
+            if (at >= reset) break;
+            _days.Add(step == 1 ? (at, day.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture), $" {day.Day}") : (at, day.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture), ""));
+        }
+        // Several windows' worth of use tells how much of the week one takes.
+        var windows = detail.ShortWindows.Sum(w => w.UsedPercent) / 100;
+        _cost = windows >= 1.5 && week.UsedPercent >= 10 && week.UsedPercent / windows is < 100 and var cost ? cost : null;
+    }
+
+    private double X(DateTime at) => Math.Clamp((at - _start!.Value).TotalMinutes / _minutes * 100, 0, 100);
+    private string Left(DateTime at) => $"left:{Css(X(at))}%";
+    private static string Css(double value) => UsageText.Css(value);
+    private string When(DateTime at) => UsageText.When(at, _now, Client.Zone);
+
+    private string Story()
+    {
+        var login = _detail!.Login;
+        if (login.ReadAt is null) return login.HarnessId == "claude" ? "Claude's limits are read after the next reply of an agent started with this login." : login.Problem ?? "The limits were not read yet.";
+        var period = UsageText.Period(login.Week).ToLowerInvariant();
+        var story = login.Week is null ? "This login has no weekly limit."
+            : login.Week.ResetsAt is not { } reset ? $"Nothing of this {period} is used yet."
+            : $"{UsageText.Percent(login.Week.UsedPercent)} of the {period} is used after {UsageText.Span(_now - reset.AddMinutes(-login.Week.Minutes))}. "
+                + (login.RunsOutAt is { } at ? $"At this pace {(login.CanExceed ? "paid credits start" : "it runs out")} around {When(at)}; it resets {When(reset)}."
+                    : UsageText.UsedUp(login.Week) ? $"It resets {When(reset)}." : $"It resets {When(reset)}, and lasts until then at this pace.");
+        if (_cost is { } cost && login.Week is { UsedPercent: < 100 } week)
+        {
+            var left = (100 - week.UsedPercent) / cost;
+            story += left < 1 ? " What is left is less than one full 5-hour window." : $" What is left is about {Math.Round(left)} full 5-hour {(Math.Round(left) == 1 ? "window" : "windows")}.";
+        }
+        return story + (login.Extra is null ? "" : $" Also available: {login.Extra}.");
+    }
+}

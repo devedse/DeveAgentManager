@@ -1,0 +1,21 @@
+@* The bar of the Runway: when agents can work with a login. Its meaning is also in the row's text. *@
+@foreach (var segment in Lane.Segments)
+{
+    <i class="@($"lu-seg lu-seg-{segment.Kind}")" style="@($"left:{UsageText.Css(segment.Left)}%;width:max(3px,calc({UsageText.Css(segment.Width)}% - 2px))")" title="@segment.Tip"></i>
+}
+@foreach (var mark in Lane.Marks)
+{
+    <i class="@($"lu-mark {(mark.Short ? "lu-mark-short" : "")}")" style="@($"left:{UsageText.Css(mark.Left)}%")"></i>
+}
+@if (Labels)
+{
+    @foreach (var label in Lane.Labels)
+    {
+        <span class="lu-lane-label" style="@($"left:max(0px,min({UsageText.Css(label.Left)}%,calc(100% - {UsageText.Css(label.Characters * 0.53)}em)))")">@if (label.Strong.Length > 0) { <b>@label.Strong</b> }@($" {label.Text}")</span>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public UsageRunway.Lane Lane { get; set; } = default!;
+    [Parameter] public bool Labels { get; set; } = true;
+}

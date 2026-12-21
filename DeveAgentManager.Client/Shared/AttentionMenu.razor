@@ -1,10 +1,12 @@
 @inherits LiveComponent
 @inject IJSRuntime JS
 @inject SignedInUser Me
+@inject UsageClient Usage
+@inject IDialogService Dialogs
 <MudMenu PopoverClass="agent-attention-popover" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
     <ActivatorContent>
-        <MudBadge Content="@_items.Count" Visible="@(_items.Count > 0)" Color="Color.Warning" Overlap="true">
-            <MudIconButton Icon="@Icons.Material.Rounded.Notifications" Size="Size.Small" OnClick="@context.ToggleAsync" aria-label="@($"Agents needing attention: {_items.Count}")" />
+        <MudBadge Content="@Count" Visible="@(Count > 0)" Color="Color.Warning" Overlap="true">
+            <MudIconButton Icon="@Icons.Material.Rounded.Notifications" Size="Size.Small" OnClick="@context.ToggleAsync" aria-label="@($"Agents needing attention: {Count}")" />
         </MudBadge>
     </ActivatorContent>
     <ChildContent>
@@ -37,9 +39,25 @@
                 <MenuLoading Label="Loading notifications" />
             }
         }
-        else if (_items.Count == 0)
+        else if (Count == 0)
         {
             <MudMenuItem Disabled="true">Nothing needs attention</MudMenuItem>
+        }
+        @foreach (var login in _logins)
+        {
+            <div class="attention-row" @key="login.AccountId">
+                <MudMenuItem OnClick="() => LoginUsageDialog.ShowAsync(Dialogs, login.AccountId)">
+                    <div class="attention-item">
+                        <strong>@login.Name · Runs out soon</strong>
+                        <span>Around @UsageText.When(login.RunsOutAt!.Value, DateTime.UtcNow, Usage.Zone) at this pace. It resets @UsageText.When(login.Week!.ResetsAt!.Value, DateTime.UtcNow, Usage.Zone).</span>
+                        <small>@UsageText.Percent(login.Week.UsedPercent) used · @UsageText.Agents(login.AgentCount)</small>
+                    </div>
+                </MudMenuItem>
+                <span @onclick:stopPropagation="true">
+                    <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" Disabled="@_dismissing.Contains(login.AccountId.ToString())"
+                        OnClick="@(() => DismissAsync(login))" title="Dismiss until its next week" aria-label="@($"Dismiss {login.Name} notification")" />
+                </span>
+            </div>
         }
         @foreach (var item in _items)
         {
@@ -63,7 +81,12 @@
     // Notifications and their sounds are for when you look elsewhere: keep them current in a hidden tab.
     protected override bool ReloadWhileHidden => true;
 
+    protected override bool ShowsLoginUsage => true;
+
     private List<AgentAttentionDto> _items = [];
+    /// <summary>Subscription logins that run out within a day while agents use them.</summary>
+    private List<LoginUsageDto> _logins = [];
+    private int Count => _items.Count + _logins.Count;
     private readonly HashSet<string> _dismissing = [];
     private async Task DismissAsync(AgentAttentionDto item)
     {
@@ -71,6 +94,13 @@
         try { await Api.DismissAttentionAsync(item.AgentId, item.Token); await ReloadAsync(); }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { _dismissing.Remove(item.Token); }
+    }
+    private async Task DismissAsync(LoginUsageDto login)
+    {
+        if (!_dismissing.Add(login.AccountId.ToString())) return;
+        try { await Usage.DismissAsync(login.AccountId); await ReloadAsync(); }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _dismissing.Remove(login.AccountId.ToString()); }
     }
     private readonly CancellationTokenSource _stop = new();
     protected override async Task OnInitializedAsync() { await base.OnInitializedAsync(); _ = TickAsync(); }
@@ -88,6 +118,8 @@
     {
         _userId = (await Me.GetAsync()).Id;
         _items = await Api.ListAttentionAsync();
+        try { _logins = (await Usage.ListAsync()).Where(l => l.Alert && l.RunsOutAt is not null).ToList(); }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException) { }
         try
         {
             var agents = await Api.ListAgentsAsync();

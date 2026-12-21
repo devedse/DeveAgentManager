@@ -21,6 +21,14 @@ public sealed class UserSettingsStore(
     private const string ScreenAwakeKey = "screen-awake";
     private const string CodexVoiceKey = "codex-terminal-voice";
     private const string ModelsKey = "models";
+    private const string UsageDismissalsKey = "usage-dismissals";
+
+    /// <summary>Logins whose notification that they run out is hidden, until the reset it was about.</summary>
+    public async Task<Dictionary<Guid, DateTime>> GetUsageDismissalsAsync(Guid userId, CancellationToken ct = default) =>
+        await GetRawAsync(userId, UsageDismissalsKey, ct) is { } json ? JsonSerializer.Deserialize<Dictionary<Guid, DateTime>>(json) ?? [] : [];
+
+    public Task SaveUsageDismissalsAsync(Guid userId, IReadOnlyDictionary<Guid, DateTime> dismissals, CancellationToken ct = default) =>
+        SetRawAsync(userId, UsageDismissalsKey, JsonSerializer.Serialize(dismissals), ct);
 
     /// <summary>The user's own default model and effort per harness id; harnesses they didn't change aren't listed.</summary>
     public async Task<Dictionary<string, ModelDefault>> GetModelDefaultsAsync(Guid userId, CancellationToken cancellationToken = default)

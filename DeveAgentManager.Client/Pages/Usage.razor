@@ -1,0 +1,203 @@
+@page "/usage"
+@inherits LiveComponent
+@inject UsageClient Client
+@inject IDialogService Dialogs
+
+<PageTitle>Usage · DeveAgentManager</PageTitle>
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="page">
+    <PageHeader Title="Usage" Subtitle="How long your subscriptions last." />
+    <LoadingSection Loaded="Loaded" Error="@LoadError" Retry="RetryAsync" Label="Loading usage" Class="panel">
+    <Placeholder><SkeletonList Rows="4" /></Placeholder>
+    <ChildContent>
+    @if (_logins.Count == 0)
+    {
+        <div class="panel">
+            <EmptyState Icon="@Icons.Material.Rounded.Speed" Title="No subscription logins yet" Text="Connect a Claude, ChatGPT or Grok subscription to see what is left of it.">
+                <MudButton Href="settings" Variant="Variant.Filled" Color="Color.Primary">Connect a login</MudButton>
+            </EmptyState>
+        </div>
+    }
+    else
+    {
+        @foreach (var login in _logins.Where(NeedsAttention))
+        {
+            var other = Alternative(login);
+            <div class="lu-callout" role="status" @key="login.AccountId">
+                <MudIcon Icon="@Icons.Material.Rounded.WarningAmber" />
+                <div class="lu-callout-text">
+                    <b>@Name(login) @(login.RunsOutAt is { } at ? $"runs out around {When(at)}" : $"is used up until {When(login.BlockedUntil!.Value)}")</b>
+                    <span>@Consequence(login) @(other is null ? "" : $"{Name(other)} has {UsageText.Percent(100 - other.Week!.UsedPercent)} of its {UsageText.Period(other.Week).ToLowerInvariant()} left.")</span>
+                </div>
+                @if (other is not null)
+                {
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="() => SwitchAsync(login)">Switch its agents…</MudButton>
+                }
+            </div>
+        }
+        <section class="panel lu-runway" aria-label="Runway">
+            <div class="lu-head">
+                <div class="help-heading"><MudText Typo="Typo.h6">Runway</MudText>
+                    <HelpTip Label="Runway">
+                        <p>How long each login lasts if its agents keep working at this week's average pace. It is an estimate that changes with every reading.</p>
+                        <p>Codex and Grok logins are read every 10 to 30 minutes. Claude's limits come from its running agents after each reply, so they can be older; agents started before this was added report after a restart.</p>
+                        <p>Reading the limits uses nothing. Work outside the Manager with the same login counts too.</p>
+                    </HelpTip>
+                </div>
+                <div class="lu-range" role="group" aria-label="Period">
+                    @foreach (var hours in new[] { 12, 168 })
+                    {
+                        <button type="button" aria-pressed="@(_hours == hours ? "true" : "false")" @onclick="() => _hours = hours">@(hours == 12 ? "12 hours" : "7 days")</button>
+                    }
+                </div>
+            </div>
+            <div class="lu-axis" aria-hidden="true">
+                <span></span>
+                <div class="lu-ticks">
+                    <span class="lu-now" style="left:0">Now</span>
+                    @foreach (var tick in _ticks[_hours].Where(t => t.Left is > 6 and < 95))
+                    {
+                        <span style="@($"left:{UsageText.Css(tick.Left)}%")">@if (_hours == 12) { @tick.Local.ToString("HH:mm") } else { @Day(tick.Local) <s>@tick.Local.Day</s> }</span>
+                    }
+                </div>
+                <span>5 hours</span><span>Week</span>
+            </div>
+            @foreach (var login in _logins)
+            {
+                <button type="button" class="lu-row" @key="login.AccountId" @onclick="() => DetailsAsync(login.AccountId)" aria-label="@Description(login)">
+                    <span class="lu-id">
+                        <span class="lu-logo"><HarnessLogo HarnessId="@login.HarnessId" /></span>
+                        <span class="lu-id-text"><span class="lu-name" title="@Name(login)">@Name(login)</span><span class="lu-sub">@About(login)</span></span>
+                    </span>
+                    <span class="lu-lane">
+                        <span class="lu-grid">@foreach (var tick in _ticks[_hours]) { <i style="@($"left:{UsageText.Css(tick.Left)}%")"></i> }</span>
+                        @if (login.ReadAt is null) { <span class="lu-unread">@(login.Problem ?? Unread(login))</span> }
+                        else
+                        {
+                            <UsageLane Lane="UsageRunway.Build(login, _now, _hours, Client.Zone)" />
+                            <span class="lu-say">@UsageText.Outlook(login, _now, Client.Zone)</span>
+                        }
+                    </span>
+                    @Number(login, login.Short, null)
+                    @Number(login, login.Week, UsageText.EvenPace(login.Week, _now))
+                </button>
+            }
+            <div class="lu-legend" aria-hidden="true">
+                <span><i class="lu-seg-go"></i>Agents can work</span><span><i class="lu-seg-warn"></i>Runs out within a day</span><span><i class="lu-seg-wait"></i>Waiting for a reset</span>
+                <span><i class="lu-dot"></i>Weekly reset</span>@if (_hours == 12) { <span><i class="lu-dot lu-dot-short"></i>5-hour reset</span> }<span><i class="lu-seg-next"></i>Next week</span><span><i class="lu-pace"></i>Even pace</span>
+            </div>
+        </section>
+        <div class="lu-two">
+            <section class="panel" aria-label="What used it this week">
+                <div class="help-heading"><MudText Typo="Typo.h6">What used it this week</MudText>
+                    <HelpTip Label="What used it this week">
+                        <p>Each agent's share of its login's week. Subscriptions only report a total, so the split is an estimate from the tokens recorded in conversations since the Manager began to track them.</p>
+                        <p>Work outside the Manager with the same login is spread over the agents listed here. Agents you can't open are added up as "Other agents".</p>
+                    </HelpTip>
+                </div>
+                @if (_history!.Agents.Count == 0) { <p class="lu-sub lu-none">Nothing recorded this week yet.</p> }
+                @foreach (var share in _history.Agents.Take(_allAgents ? int.MaxValue : 8))
+                {
+                    <UsageShareRow Share="share" HarnessId="@Login(share)?.HarnessId" Detail="@(Login(share) is { } of ? Name(of) : "")" Max="_history.Agents[0].Percent" Href="@(share.AgentId is { } id ? $"agents/{id}" : null)" />
+                }
+                @if (_history.Agents.Count > 8 && !_allAgents) { <MudButton Size="Size.Small" OnClick="() => _allAgents = true">Show all @_history.Agents.Count</MudButton> }
+            </section>
+            <section class="panel" aria-label="Past weeks">
+                <div class="lu-head">
+                    <div class="help-heading"><MudText Typo="Typo.h6">Past weeks</MudText>
+                        <HelpTip Label="Past weeks"><p>How much of each week was used when it reset. Often full? A bigger plan or a second login would help.</p><p>The Manager records this from now on. Earlier Codex weeks come from saved conversations, where they can be told apart.</p></HelpTip>
+                    </div>
+                    <span class="lu-key"><i></i>Ran out</span>
+                </div>
+                @foreach (var login in _logins.Where(l => l.Week is not null))
+                {
+                    var weeks = _history.Weeks.FirstOrDefault(w => w.AccountId == login.AccountId)?.Weeks ?? [];
+                    <div class="lu-weeks" role="img" aria-label="@($"{Name(login)}: {string.Join(", ", weeks.Select(UsageText.Percent).Append(UsageText.Percent(login.Week!.UsedPercent) + " so far"))}")">
+                        <span class="lu-name">@Name(login)</span>
+                        <div class="lu-week-bars">
+                            @for (var i = 0; i < 5; i++)
+                            {
+                                var index = weeks.Count - 5 + i;
+                                if (index < 0) { <i class="lu-week-none"></i> }
+                                else { <i class="@(Math.Round(weeks[index]) >= 100 ? "lu-week-full" : "")" style="@($"height:{UsageText.Css(weeks[index])}%")" title="@($"{(5 - i == 1 ? "Last week" : $"{5 - i} weeks ago")}: {UsageText.Percent(weeks[index])}")"></i> }
+                            }
+                            <i class="lu-week-now" style="@($"height:{UsageText.Css(login.Week.UsedPercent)}%")" title="@($"This week so far: {UsageText.Percent(login.Week.UsedPercent)}")"></i>
+                        </div>
+                    </div>
+                }
+                <div class="lu-weeks lu-weeks-axis" aria-hidden="true"><span></span><div><span>5 weeks ago</span><span>Now</span></div></div>
+            </section>
+        </div>
+    }
+    </ChildContent>
+    </LoadingSection>
+</MudContainer>
+
+@code {
+    private List<LoginUsageDto> _logins = [];
+    private UsageHistoryDto? _history;
+    private Dictionary<int, IReadOnlyList<(double Left, DateTime Local)>> _ticks = [];
+    private DateTime _now;
+    private int _hours = 168;
+    private bool _allAgents, _manyPeople;
+
+    protected override bool ShowsLoginUsage => true;
+    protected override TimeSpan? RefreshInterval => TimeSpan.FromMinutes(1);
+    protected override bool IsRelevant(ManagerEvent managerEvent) => managerEvent.Kind == ManagerEventKind.LoginUsageChanged;
+
+    protected override async Task LoadAsync()
+    {
+        var history = Api.GetUsageHistoryAsync();
+        _logins = await Client.ListAsync();
+        _history = await history;
+        _manyPeople = _logins.Select(l => l.Username).Distinct().Count() > 1;
+        _now = DateTime.UtcNow;
+        _ticks = new[] { 12, 168 }.ToDictionary(h => h, h => UsageRunway.Ticks(_now, h, Client.Zone));
+    }
+
+    private string Name(LoginUsageDto login) => UsageText.Name(login, _logins);
+    private string When(DateTime at) => UsageText.When(at, _now, Client.Zone);
+    private LoginUsageDto? Login(UsageShareDto share) => _logins.FirstOrDefault(l => l.AccountId == share.AccountId);
+    private static string Day(DateTime at) => at.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static bool NeedsAttention(LoginUsageDto login) => login.AgentCount > 0 && (login.RunsOutSoon || login.BlockedUntil is not null && UsageText.UsedUp(login.Week));
+
+    private string Consequence(LoginUsageDto login) => login.RunsOutAt is null ? $"{(login.AgentCount == 1 ? "Its agent waits" : $"Its {login.AgentCount} agents wait")} until then."
+        : $"{(login.AgentCount == 1 ? "Its agent" : $"Its {login.AgentCount} agents")} would wait until {When(login.Week!.ResetsAt!.Value)}.";
+
+    private LoginUsageDto? Alternative(LoginUsageDto login) => _logins.Where(l => l.AccountId != login.AccountId && l.HarnessId == login.HarnessId
+        && l is { ReadAt: not null, Week: not null, BlockedUntil: null, RunsOutSoon: false } && l.Week.UsedPercent < 90).MinBy(l => l.Week!.UsedPercent);
+
+    private string About(LoginUsageDto login)
+    {
+        // The plan last: it is the first to be cut off.
+        var parts = new List<string?> { _manyPeople ? login.Username : null, UsageText.Agents(login.AgentCount) };
+        if (login.ReadAt is { } read && _now - read > TimeSpan.FromHours(1)) parts.Add($"read {UsageText.Span(_now - read).Split(' ')[0]} ago");
+        parts.Add(login.Plan);
+        return string.Join(" · ", parts.OfType<string>());
+    }
+
+    private static string Unread(LoginUsageDto login) => login.HarnessId == "claude" ? "Read after the next reply of an agent started with it" : "Not read yet";
+
+    private string Description(LoginUsageDto login) => $"{Name(login)}, {About(login)}. {UsageText.Outlook(login, _now, Client.Zone)}."
+        + (login.Short is { } hours ? $" 5 hours: {UsageText.Percent(hours.UsedPercent)}." : "") + (login.Week is { } week ? $" {UsageText.Period(week)}: {UsageText.Percent(week.UsedPercent)}." : "") + " Details";
+
+    private RenderFragment Number(LoginUsageDto login, UsageWindowDto? window, double? pace) => __builder =>
+    {
+        <span class="lu-number">
+            @if (window is null) { <span class="lu-faint">@(login.ReadAt is null ? "–" : "None")</span> }
+            else
+            {
+                <span class="lu-number-value">@UsageText.Percent(window.UsedPercent)<em>@(window.IsShort ? "5h" : UsageText.Period(window) == "Week" ? "wk" : "mo")</em></span>
+                <UsageMeter Percent="window.UsedPercent" Color="@UsageText.Color(login, window)" Pace="pace" />
+                <span class="lu-sub">@(window.ResetsAt is not { } reset ? "not started" : window.IsShort ? $"resets {When(reset)}" : $"resets in {UsageText.Span(reset - _now)}")</span>
+            }
+        </span>
+    };
+
+    private Task DetailsAsync(Guid accountId) => LoginUsageDialog.ShowAsync(Dialogs, accountId);
+
+    private async Task SwitchAsync(LoginUsageDto login)
+    {
+        if (await SwitchUsageDialog.ShowAsync(Dialogs, login)) await ReloadAsync();
+    }
+}

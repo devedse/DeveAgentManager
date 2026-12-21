@@ -1,0 +1,57 @@
+@inherits LiveComponent
+@inject UsageClient Client
+@inject IDialogService Dialogs
+
+@* The top bar's glance at every subscription login. Phones have the Usage page in the menu instead. *@
+@if (_logins.Count > 0)
+{
+    <span class="lu-gauge">
+    <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" PopoverClass="lu-popover" @bind-Open="_open">
+        <ActivatorContent>
+            <MudBadge Dot="true" Visible="@_logins.Any(l => l.RunsOutSoon || l.BlockedUntil is not null)" Color="Color.Warning" Overlap="true">
+                <MudIconButton Icon="@Icons.Material.Rounded.Speed" Size="Size.Small" OnClick="@context.ToggleAsync" aria-label="Usage of your subscriptions" title="Usage" />
+            </MudBadge>
+        </ActivatorContent>
+        <ChildContent>
+            <div class="lu-glance">
+                <div class="lu-head"><b>Usage</b><span class="lu-sub">next 7 days</span></div>
+                @foreach (var login in _logins)
+                {
+                    <button type="button" class="lu-glance-row" @key="login.AccountId" @onclick="() => DetailsAsync(login)">
+                        <span class="lu-logo lu-logo-small"><HarnessLogo HarnessId="@login.HarnessId" /></span>
+                        <span class="lu-name">@UsageText.Name(login, _logins)</span>
+                        <span class="lu-glance-value">@(login.Week is { } week ? UsageText.Percent(week.UsedPercent) : "–")</span>
+                        <span class="lu-glance-more">@if (login.ReadAt is not null) { <span class="lu-glance-lane" aria-hidden="true"><UsageLane Lane="UsageRunway.Build(login, _now, 168, Client.Zone)" Labels="false" /></span> }
+                            <span class="lu-sub">@UsageText.Outlook(login, _now, Client.Zone)</span></span>
+                    </button>
+                }
+                <MudButton Href="usage" Variant="Variant.Outlined" FullWidth="true" Class="mt-2" OnClick="() => _open = false">Open Usage</MudButton>
+            </div>
+        </ChildContent>
+    </MudMenu>
+    </span>
+}
+
+@code {
+    private List<LoginUsageDto> _logins = [];
+    private DateTime _now;
+    private bool _open;
+
+    protected override bool ShowsLoginUsage => true;
+    protected override TimeSpan? RefreshInterval => TimeSpan.FromMinutes(1);
+    protected override bool IsRelevant(ManagerEvent managerEvent) => managerEvent.Kind == ManagerEventKind.LoginUsageChanged;
+
+    protected override async Task LoadAsync()
+    {
+        // A problem here is shown on the Usage page, not in a message on every page.
+        try { _logins = await Client.ListAsync(); }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException) { }
+        _now = DateTime.UtcNow;
+    }
+
+    private Task DetailsAsync(LoginUsageDto login)
+    {
+        _open = false;
+        return LoginUsageDialog.ShowAsync(Dialogs, login.AccountId);
+    }
+}

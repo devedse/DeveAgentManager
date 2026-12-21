@@ -23,6 +23,11 @@ public class ManagerDbContext(DbContextOptions<ManagerDbContext> options) : DbCo
 
     public DbSet<Account> Accounts => Set<Account>();
 
+    public DbSet<AccountUsage> AccountUsages => Set<AccountUsage>();
+    public DbSet<AccountUsagePoint> AccountUsagePoints => Set<AccountUsagePoint>();
+    public DbSet<AccountUsageWindow> AccountUsageWindows => Set<AccountUsageWindow>();
+    public DbSet<AccountSpend> AccountSpends => Set<AccountSpend>();
+
     public DbSet<RunnerActivity> RunnerActivities => Set<RunnerActivity>();
 
     public DbSet<AgentIcon> AgentIcons => Set<AgentIcon>();
@@ -195,6 +200,28 @@ public class ManagerDbContext(DbContextOptions<ManagerDbContext> options) : DbCo
         {
             cleanup.HasKey(c => new { c.AccountId, c.RunnerId });
             cleanup.HasOne<Runner>().WithMany().HasForeignKey(c => c.RunnerId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AccountUsage>(usage =>
+        {
+            usage.HasKey(u => u.AccountId);
+            usage.HasOne<Account>().WithOne().HasForeignKey<AccountUsage>(u => u.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AccountUsagePoint>(point =>
+        {
+            point.HasKey(p => new { p.AccountId, p.At });
+            point.HasOne<Account>().WithMany().HasForeignKey(p => p.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AccountUsageWindow>(window =>
+        {
+            window.HasKey(w => new { w.AccountId, w.Minutes, w.ResetsAt });
+            window.HasOne<Account>().WithMany().HasForeignKey(w => w.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AccountSpend>(spend =>
+        {
+            spend.HasKey(s => new { s.SessionId, s.Hour, s.AccountId });
+            spend.HasIndex(s => new { s.AccountId, s.Hour });
+            spend.HasOne<Account>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Cascade);
+            spend.HasOne<StoredSession>().WithMany().HasForeignKey(s => s.SessionId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<AgentPiLogin>(binding =>
         {

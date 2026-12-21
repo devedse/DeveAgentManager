@@ -100,6 +100,35 @@ public interface IHarness
 
     /// <summary>The renewed login when it is due, else null. Throws <see cref="AccountRenewalException"/>.</summary>
     Task<string?> RenewAccountAsync(string secret, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    /// <summary>True when the provider tells how much of a subscription is used (<see cref="ReadUsageAsync"/>).</summary>
+    bool ReadsUsage => false;
+
+    /// <summary>Asks the provider how much of the subscription is used, without using any of it. Throws <see cref="UsageReadException"/>.</summary>
+    Task<LoginUsageReading> ReadUsageAsync(string secret, CancellationToken cancellationToken) => throw new NotSupportedException();
+}
+
+/// <summary>What a provider or a harness said about a subscription's limits (see docs/login-usage.md).</summary>
+/// <param name="Plan">E.g. "Plus"; null when the source doesn't say.</param>
+/// <param name="Extra">Other things worth showing, e.g. "2 saved resets".</param>
+/// <param name="CanExceed">Credits keep agents working after a limit is reached.</param>
+public sealed record LoginUsageReading(DateTime At, IReadOnlyList<Contracts.UsageWindowDto> Windows, string? Plan = null,
+    string? Extra = null, bool? CanExceed = null);
+
+/// <summary>The provider didn't tell the usage. <paramref name="retryAfter"/>: when it asked to wait.</summary>
+public sealed class UsageReadException(string message, TimeSpan? retryAfter = null) : Exception(message)
+{
+    public TimeSpan? RetryAfter { get; } = retryAfter;
+
+    /// <summary>What a refused request means for the user.</summary>
+    public static UsageReadException From(string provider, HttpResponseMessage response) => new(
+        response.StatusCode switch
+        {
+            System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden => $"{provider} refused to show this login's usage ({(int)response.StatusCode}).",
+            System.Net.HttpStatusCode.TooManyRequests => $"{provider} asked to wait before reading the usage again.",
+            _ => $"{provider} couldn't show the usage ({(int)response.StatusCode}).",
+        },
+        response.Headers.RetryAfter is { } retry ? retry.Delta ?? retry.Date - DateTimeOffset.UtcNow : null);
 }
 
 /// <summary>A login couldn't be renewed. <paramref name="permanent"/>: the provider ended it; only connecting it again helps.</summary>
@@ -121,6 +150,8 @@ public sealed record HarnessAccountSetup(IReadOnlyList<(string Path, string Cont
 /// <param name="Provider">pi: the provider of <paramref name="Model"/>, when it is the Manager's default.</param>
 /// <param name="Transferred">The conversation was just converted from another harness: the model and effort it recorded are not a
 /// choice made here, so the defaults apply although the conversation exists.</param>
+/// <param name="SubscriptionId">The subscription login it runs with, for harnesses that report its usage on the Runner.</param>
 public sealed record HarnessLaunch(string SessionId, string DisplayName, string WorkingDirectory, string? Model = null, string? Instructions = null,
     string? Effort = null, string? Provider = null, bool Transferred = false, IReadOnlyList<string>? ScopedModels = null,
-    string? ManagedLoginProvider = null, bool ManagedPiLogins = false, Guid? AgentId = null);
+    string? ManagedLoginProvider = null, bool ManagedPiLogins = false, Guid? AgentId = null,
+    Guid? SubscriptionId = null);

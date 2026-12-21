@@ -84,6 +84,7 @@ public static class ManagerApi
         api.MapAgentEndpoints();
         api.MapSessionEndpoints();
         api.MapAccountEndpoints();
+        api.MapUsageEndpoints();
         api.MapSettingsEndpoints();
         api.MapPetEndpoints();
         api.MapCpuTraceEndpoints();

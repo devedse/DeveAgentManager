@@ -33,6 +33,9 @@ when you close the tab.
 - **Continue with…**: the switch button in an agent's terminal continues the conversation with another account or in
   another harness, in the same folder, e.g. when a subscription ran out. Another harness gets the conversation as
   text: messages, answers and what the tools did carry over, and the model's hidden thinking stays behind.
+- **Usage**: how much of each Claude, ChatGPT and Grok subscription is used and how long it lasts at this week's pace, on
+  the **Usage** page, in the top bar, next to an agent's terminal and where you choose a login. The bell tells when a
+  login runs out within a day. See [usage of subscription logins](docs/login-usage.md).
 - **Session**: an agent's conversation. The Manager keeps a copy in a harness-neutral format, so it survives the agent
   and its Runner and can be continued on another Runner.
 - **Tasks**: an agent shows its progress next to its terminal with `dam-tools tasks`: each task's % done, what it is or

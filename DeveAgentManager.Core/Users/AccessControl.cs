@@ -128,6 +128,7 @@ public sealed class AccessControl(IDbContextFactory<ManagerDbContext> dbFactory)
                 return null;
             case ManagerEventKind.PetChanged when change.UserId is null:
             case ManagerEventKind.SettingsChanged when change.UserId is null:
+            case ManagerEventKind.LoginUsageChanged: // Says nothing about which login; everyone reads their own.
                 return null;
             case ManagerEventKind.UserChanged:
                 audience.UnionWith(await UsersWithRoleAsync(db, UserRoles.UserManager, cancellationToken));

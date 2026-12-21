@@ -1,0 +1,8 @@
+@* How much of an allowance is used. The number is always next to it, so the bar itself is decoration for screen readers. *@
+<span class="@($"lu-meter {Color}")" aria-hidden="true"><i style="@($"width:{UsageText.Css(Math.Clamp(Percent, 0, 100))}%")"></i>@if (Pace is { } pace) { <u style="@($"left:{UsageText.Css(pace)}%")" title="@($"An even pace would be at {UsageText.Percent(pace)} now")"></u> }</span>
+
+@code {
+    [Parameter] public double Percent { get; set; }
+    [Parameter] public string Color { get; set; } = "lu-ok";
+    [Parameter] public double? Pace { get; set; }
+}

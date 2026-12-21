@@ -1,3 +1,4 @@
+using DeveAgentManager.Contracts;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using DeveAgentManager.Core.Abstractions;
@@ -114,6 +115,43 @@ public sealed class GrokHarness(HttpMessageHandler? tokenHandler = null) : IHarn
         foreach (var value in auth.Select(p => p.Value).OfType<JsonObject>()) value.Remove("refresh_token");
         return auth.ToJsonString();
     }
+
+    /// <summary>What Grok's /usage asks (xai-org/grok-build, xai-grok-shell/src/extensions/billing.rs). Reading it uses nothing.</summary>
+    public const string UsageUrl = "https://cli-chat-proxy.grok.com/v1/billing?format=credits";
+
+    public bool ReadsUsage => true;
+
+    public async Task<LoginUsageReading> ReadUsageAsync(string secret, CancellationToken cancellationToken)
+    {
+        // Only a login of xAI's own issuer may go to xAI's service (see RenewAccountAsync).
+        var auth = JsonNode.Parse(secret)?.AsObject().Select(p => p.Value).OfType<JsonObject>()
+            .FirstOrDefault(a => (string?)a["oidc_issuer"] == "https://auth.x.ai" && (string?)a["key"] is { Length: > 0 });
+        if (auth is null) throw new UsageReadException("Reconnect this Grok login using device authentication.");
+        using var request = new HttpRequestMessage(HttpMethod.Get, UsageUrl);
+        request.Headers.Authorization = new("Bearer", (string)auth["key"]!);
+        request.Headers.UserAgent.ParseAdd("DeveAgentManager");
+        request.Headers.Add("X-XAI-Token-Auth", "xai-grok-cli");
+        if ((string?)auth["user_id"] is { Length: > 0 } user) request.Headers.Add("x-userid", user);
+        using var response = await http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode) throw UsageReadException.From("Grok", response);
+        return ParseUsage(JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!.AsObject(), DateTime.UtcNow);
+    }
+
+    internal static LoginUsageReading ParseUsage(JsonObject usage, DateTime at)
+    {
+        var config = usage["config"] as JsonObject;
+        var windows = new List<UsageWindowDto>();
+        if (config?["currentPeriod"] is JsonObject period && Time(period["start"]) is { } start && Time(period["end"]) is { } end && end > start)
+            // Zero is left out of the answer.
+            windows.Add(new((int)(end - start).TotalMinutes, Number(config["creditUsagePercent"]), end));
+        var prepaid = Number(config?["prepaidBalance"]?["val"]);
+        return new(at, windows, (string?)usage["subscriptionTier"], prepaid > 0 ? FormattableString.Invariant($"${prepaid / 100:0.00} prepaid") : null, prepaid > 0);
+    }
+
+    private static double Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number) ? number : 0;
+
+    private static DateTime? Time(JsonNode? node) => DateTimeOffset.TryParse((string?)node, System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at.UtcDateTime : null;
 
     public async Task<string?> RenewAccountAsync(string secret, CancellationToken cancellationToken)
     {

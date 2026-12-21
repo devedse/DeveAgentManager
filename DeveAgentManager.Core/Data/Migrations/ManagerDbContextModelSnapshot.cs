@@ -15,7 +15,7 @@ namespace DeveAgentManager.Core.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("DeveAgentManager.Core.Data.Account", b =>
                 {
@@ -113,6 +113,114 @@ namespace DeveAgentManager.Core.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("AccountGrants");
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountSpend", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("Hour")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Tokens")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SessionId", "Hour", "AccountId");
+
+                    b.HasIndex("AccountId", "Hour");
+
+                    b.ToTable("AccountSpends");
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountUsage", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("CanExceed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Extra")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("HistoryImported")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("NextCheckAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Plan")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Problem")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ShortMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ShortResetsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ShortUsed")
+                        .HasColumnType("REAL");
+
+                    b.Property<int?>("WeekMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("WeekResetsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("WeekUsed")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("AccountId");
+
+                    b.ToTable("AccountUsages");
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountUsagePoint", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Used")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("AccountId", "At");
+
+                    b.ToTable("AccountUsagePoints");
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountUsageWindow", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ResetsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Used")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("AccountId", "Minutes", "ResetsAt");
+
+                    b.ToTable("AccountUsageWindows");
                 });
 
             modelBuilder.Entity("DeveAgentManager.Core.Data.Agent", b =>
@@ -1143,6 +1251,48 @@ namespace DeveAgentManager.Core.Data.Migrations
                     b.Navigation("Account");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountSpend", b =>
+                {
+                    b.HasOne("DeveAgentManager.Core.Data.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DeveAgentManager.Core.Data.StoredSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountUsage", b =>
+                {
+                    b.HasOne("DeveAgentManager.Core.Data.Account", null)
+                        .WithOne()
+                        .HasForeignKey("DeveAgentManager.Core.Data.AccountUsage", "AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountUsagePoint", b =>
+                {
+                    b.HasOne("DeveAgentManager.Core.Data.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DeveAgentManager.Core.Data.AccountUsageWindow", b =>
+                {
+                    b.HasOne("DeveAgentManager.Core.Data.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("DeveAgentManager.Core.Data.Agent", b =>

@@ -26,6 +26,9 @@ public enum ManagerEventKind
     /// <summary>An agent's task list (dam-tools tasks) changed; only its tasks button reloads.</summary>
     TasksChanged,
 
+    /// <summary>A subscription login's limits were read and changed; only what shows them reloads.</summary>
+    LoginUsageChanged,
+
     /// <summary>Damagochi settings or one user’s pet changed.</summary>
     PetChanged,
 }

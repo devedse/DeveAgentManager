@@ -31,7 +31,8 @@ public sealed partial class AgentService(
     ManagerEvents events,
     ILogger<AgentService> logger,
     AgentContinuations? continuations = null, AgentDiagnostics? diagnostics = null, UsageLimitReader? limitReader = null, ArtifactTokens? artifactTokens = null,
-    AuditLog? audit = null, Setup.UserSettingsStore? userSettings = null, DeveAgentManager.Core.Pets.PetService? pets = null)
+    AuditLog? audit = null, Setup.UserSettingsStore? userSettings = null, DeveAgentManager.Core.Pets.PetService? pets = null,
+    Accounts.LoginUsageService? loginUsage = null)
 {
     private readonly Dictionary<string, IHarness> _harnesses = harnesses.ToDictionary(h => h.Id);
 
@@ -867,6 +868,15 @@ public sealed partial class AgentService(
                 diagnostics?.Record(agent.Id, "Activity", $"{agent.State} / {activity.Status}: {activity.Reason}", activity.Rule);
             }
         }
+        if (loginUsage is not null)
+        {
+            foreach (var agent in agents)
+            {
+                if (agent.State != AgentState.Running || screens.GetValueOrDefault(agent.TmuxSession)?.Usage is not { } reading) continue;
+                try { await loginUsage.ObserveAsync(agent.Id, agent.RunningAccountId, reading, cancellationToken); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Could not record the usage {Agent} reported", agent.Id); }
+            }
+        }
         if (continuations is null) return;
         // Every harness: limits are detected for Codex and Claude, but schedules and limits left from before a switch to
         // another harness need the observation too.
@@ -964,7 +974,7 @@ public sealed partial class AgentService(
     internal const string BusyMarker = "--busy--";
     internal sealed record ObservedScreen(string Session, string? Identity, string? Screen,
         string? TimeZone = null, bool InputEmpty = false, string? Hash = null, DateTime? ObservedAt = null,
-        NativeTurnObservation? NativeTurn = null)
+        NativeTurnObservation? NativeTurn = null, Accounts.AgentUsageObservation? Usage = null)
     {
         internal LimitScreen? ToLimitScreen() => Screen is not null && Identity is not null && Hash is not null
             ? new(Screen, Identity.Replace('|', ':'), TimeZone, InputEmpty, Hash, ObservedAt) : null;
@@ -1187,7 +1197,8 @@ public sealed partial class AgentService(
 
         var harnessScript = harness.BuildLaunchScript(new HarnessLaunch(agent.HarnessSessionId, agent.Name, agent.WorkingDirectory, model.Model, instructions,
             model.Effort, model.Provider, transferred, agent.HarnessId == "pi" ? ownModel?.ScopedModels ?? managerConfig.ScopedModels : null,
-            agent.HarnessId == "pi" && account is not null ? PiManagedLogin.Provider(account.HarnessId) : null, piSelection is not null, AgentId: agent.Id));
+            agent.HarnessId == "pi" && account is not null ? PiManagedLogin.Provider(account.HarnessId) : null, piSelection is not null, AgentId: agent.Id,
+            SubscriptionId: account?.Kind == AccountKind.Subscription ? account.Id : null));
 
         // Retain previous bindings until the remote launch is confirmed. A transport failure may leave the old process alive.
         var priorPiLogins = await loginDb.AgentPiLogins.Where(b => b.AgentId == agent.Id).ToListAsync(cancellationToken);

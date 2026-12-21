@@ -39,7 +39,8 @@ public sealed class SessionService(
     ILogger<SessionService> logger,
     AgentArtifacts? artifacts = null,
     HistorySyncSettingsStore? historySettings = null,
-    DeveAgentManager.Core.Pets.PetService? pets = null)
+    DeveAgentManager.Core.Pets.PetService? pets = null,
+    Accounts.LoginUsageService? loginUsage = null)
 {
     private readonly AgentArtifacts _artifacts = artifacts ?? new(dbFactory, options, files, images, new AccessControl(dbFactory), events);
     internal Task PreserveArtifactsAsync(Guid agentId, CancellationToken ct) => _artifacts.PreserveAsync(agentId, ct);
@@ -53,12 +54,41 @@ public sealed class SessionService(
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string> _petUsageVersions = new();
     private async Task CreditPetUsageAsync(Guid sessionId, string harnessId, string? nativeId, CancellationToken ct)
     {
-        if (pets is null || nativeId is null) return;
+        if (pets is null && loginUsage is null || nativeId is null) return;
         var summary = await _native.SummaryAsync(sessionId, ct);
         if (summary?.UsageFile is not { } version || _petUsageVersions.GetValueOrDefault(sessionId) == version) return;
         var usage = await _native.UsageAsync(sessionId, summary, ct);
-        await pets.CreditAsync(sessionId, harnessId + ":" + nativeId, usage, ct);
+        if (pets is not null) await pets.CreditAsync(sessionId, harnessId + ":" + nativeId, usage, ct);
+        if (loginUsage is not null) await loginUsage.SpendAsync(sessionId, usage, ct);
         _petUsageVersions[sessionId] = version;
+    }
+
+    /// <summary>The limits Codex wrote into the saved conversations since <paramref name="since"/>, read record by record without the session lock.</summary>
+    internal async Task<List<Accounts.LoggedUsage>> LoggedUsageAsync(DateTime since, CancellationToken ct)
+    {
+        List<Guid> ids;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            ids = await db.Sessions.Where(s => s.HarnessId == "codex" && s.UpdatedAt >= since).Select(s => s.Id).ToListAsync(ct);
+        var found = new List<Accounts.LoggedUsage>();
+        foreach (var id in ids)
+        {
+            try
+            {
+                using var snapshot = await _native.OpenAsync(id, ct);
+                if (snapshot?.Harness != "codex") continue;
+                using var reader = new StreamReader(snapshot.Read());
+                Accounts.LoggedUsage? last = null;
+                while (await reader.ReadLineAsync(ct) is { } line)
+                {
+                    if (!line.Contains("\"rate_limits\"", StringComparison.Ordinal) || CodexLoggedLimits.Parse(id, line) is not { } reading || reading.At < since) continue;
+                    // A reading follows every reply; keep those that say something new.
+                    if (last is not null && last.Week == reading.Week && last.Short == reading.Short) continue;
+                    found.Add(last = reading);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { logger.LogDebug(ex, "Could not read earlier usage from session {Session}", id); }
+        }
+        return found;
     }
     private readonly SemaphoreSlim _previewGate = new(1, 1);
     private readonly Dictionary<Guid, (DateTime Version, string Text)> _previews = new();

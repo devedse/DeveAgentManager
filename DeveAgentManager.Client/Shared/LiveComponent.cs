@@ -52,6 +52,9 @@ public abstract class LiveComponent : ComponentBase, IDisposable
     /// <summary>True for what shows an agent's task list (<see cref="ManagerEventKind.TasksChanged"/>), which can change often.</summary>
     protected virtual bool ShowsTasks => false;
 
+    /// <summary>True for what shows how much of a subscription is left (<see cref="ManagerEventKind.LoginUsageChanged"/>), which changes with every reply.</summary>
+    protected virtual bool ShowsLoginUsage => false;
+
     /// <summary>True once data loaded successfully; until then show the section as loading (AGENTS.md, "UI: loading states").</summary>
     protected bool Loaded { get; private set; }
 
@@ -152,6 +155,7 @@ public abstract class LiveComponent : ComponentBase, IDisposable
         if (managerEvent.Kind == ManagerEventKind.PetChanged) return;
         if (managerEvent.Kind == ManagerEventKind.RunnerUsageChanged && !ShowsRunnerUsage) return;
         if (managerEvent.Kind == ManagerEventKind.TasksChanged && !ShowsTasks) return;
+        if (managerEvent.Kind == ManagerEventKind.LoginUsageChanged && !ShowsLoginUsage) return;
         if (IsRelevant(managerEvent))
         {
             ScheduleWhenShown();

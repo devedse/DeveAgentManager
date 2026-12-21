@@ -1,0 +1,86 @@
+@inherits LiveComponent
+@inject UsageClient Client
+@inject IDialogService Dialogs
+
+@* What is left of the login an agent runs with, in its toolbar. Nothing for logins the user can't use. *@
+@if (_login is { ReadAt: not null } login && (login.Week ?? login.Short) is { } main)
+{
+    if (InMenu)
+    {
+        <MudMenuItem Icon="@Icons.Material.Rounded.Speed" OnClick="DetailsAsync">Usage: @UsageText.Period(main).ToLowerInvariant() @UsageText.Percent(main.UsedPercent)</MudMenuItem>
+    }
+    else
+    {
+        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" PopoverClass="lu-popover" @bind-Open="_open">
+            <ActivatorContent>
+                <button type="button" class="lu-chip" @onclick="context.ToggleAsync" aria-label="@Description(login)" title="@UsageText.Outlook(login, _now, Client.Zone)">
+                    <span class="lu-chip-bars">@if (login.Short is { } bar) { <UsageMeter Percent="bar.UsedPercent" Color="@UsageText.Color(login, bar)" /> }@if (login.Week is { } weekBar) { <UsageMeter Percent="weekBar.UsedPercent" Color="@UsageText.Color(login, weekBar)" /> }</span>
+                    <span class="lu-chip-text">@if (login.Short is { } hours) { <span><em>5h</em>@UsageText.Percent(hours.UsedPercent)</span> }@if (login.Week is { } week) { <span><em>@UsageText.Period(week)</em>@UsageText.Percent(week.UsedPercent)</span> }</span>
+                </button>
+            </ActivatorContent>
+            <ChildContent>
+                <div class="lu-glance lu-chip-panel">
+                    <div class="lu-id"><span class="lu-logo"><HarnessLogo HarnessId="@login.HarnessId" /></span>
+                        <span class="lu-id-text"><span class="lu-name">@login.Name</span><span class="lu-sub">@(login.Plan is null ? "" : login.Plan + " · ")@UsageText.Agents(login.AgentCount) · read @login.ReadAt.Value.Humanize()</span></span></div>
+                    @foreach (var window in new[] { login.Short, login.Week }.OfType<UsageWindowDto>())
+                    {
+                        <div class="lu-chip-window">
+                            <span><b>@(window.IsShort ? "5 hours" : UsageText.Period(window))</b> <span class="lu-sub">@(window.ResetsAt is { } reset ? $"resets {UsageText.When(reset, _now, Client.Zone)}" : "not started")</span></span><b>@UsageText.Percent(window.UsedPercent)</b>
+                            <UsageMeter Percent="window.UsedPercent" Color="@UsageText.Color(login, window)" Pace="@(window.IsShort ? null : UsageText.EvenPace(window, _now))" />
+                        </div>
+                    }
+                    <p class="lu-sub">@UsageText.Outlook(login, _now, Client.Zone)</p>
+                    <div class="lu-chip-actions">
+                        @if (OnSwitch.HasDelegate) { <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="SwitchAsync">Switch login…</MudButton> }
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="DetailsAsync">Details</MudButton>
+                    </div>
+                </div>
+            </ChildContent>
+        </MudMenu>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public AgentDto Agent { get; set; } = default!;
+    /// <summary>An entry in the toolbar's ⋮ menu, when the toolbar has no room for the chip.</summary>
+    [Parameter] public bool InMenu { get; set; }
+    /// <summary>Opens the menu to continue with another login; not offered without it.</summary>
+    [Parameter] public EventCallback OnSwitch { get; set; }
+
+    private List<LoginUsageDto> _logins = [];
+    private LoginUsageDto? _login;
+    private DateTime _now;
+    private bool _open;
+
+    protected override bool ShowsLoginUsage => true;
+    protected override TimeSpan? RefreshInterval => TimeSpan.FromMinutes(1);
+    protected override bool IsRelevant(ManagerEvent managerEvent) => managerEvent.Kind == ManagerEventKind.LoginUsageChanged;
+
+    protected override async Task LoadAsync()
+    {
+        try { _logins = await Client.ListAsync(); }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException) { }
+        _now = DateTime.UtcNow;
+        Choose();
+    }
+
+    protected override void OnParametersSet() => Choose();
+
+    // pi can use several logins at once and doesn't say which.
+    private void Choose() => _login = Agent.HarnessId == "pi" ? null : _logins.FirstOrDefault(l => l.AccountId == (Agent.RunningAccountId ?? Agent.AccountId));
+
+    private string Description(LoginUsageDto login) => $"Usage of {login.Name}: {string.Join(", ", new[] { login.Short, login.Week }.OfType<UsageWindowDto>()
+        .Select(w => $"{(w.IsShort ? "5 hours" : UsageText.Period(w).ToLowerInvariant())} {UsageText.Percent(w.UsedPercent)}"))}";
+
+    private Task DetailsAsync()
+    {
+        _open = false;
+        return LoginUsageDialog.ShowAsync(Dialogs, _login!.AccountId);
+    }
+
+    private Task SwitchAsync()
+    {
+        _open = false;
+        return OnSwitch.InvokeAsync();
+    }
+}

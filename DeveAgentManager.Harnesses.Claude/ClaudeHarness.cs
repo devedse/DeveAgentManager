@@ -100,17 +100,38 @@ public sealed class ClaudeHarness : IHarness
         if (launch.Transferred && model.Length == 0) model = " --model default";
         var resumed = launch.Transferred ? model : "";
         var instructions = string.IsNullOrWhiteSpace(launch.Instructions) ? "" : " --append-system-prompt " + ShellQuote.Quote(launch.Instructions);
-        // Versions before the flag would refuse to start with it.
+        // Versions before a flag would refuse to start with it.
         var effort = string.IsNullOrWhiteSpace(launch.Effort) ? ""
-            : $"\nif claude --help 2>/dev/null | grep -q -- '--effort'; then effort=(--effort {ShellQuote.Quote(launch.Effort.Trim())}); fi";
+            : $"\nif grep -q -- '--effort' <<<\"$help\"; then effort=(--effort {ShellQuote.Quote(launch.Effort.Trim())}); fi";
+        // A subscription's limits only reach the status line (docs/login-usage.md). --settings leaves the user's files alone.
+        var usage = launch.SubscriptionId is not { } login ? "" : $$"""
+
+            if grep -q -- '--settings' <<<"$help" && settings=$(node "{{UsageScript}}" settings 2>/dev/null) && [ -n "$settings" ]; then
+              export DAM_USAGE_ACCOUNT={{login:N}} DAM_USAGE_FILE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/dam-usage.json"
+              usage=(--settings "$settings")
+            fi
+            """;
+        var help = effort.Length + usage.Length == 0 ? "" : "\nhelp=$(claude --help 2>/dev/null)";
         return $$"""
             node "{{PrepareScript}}" 2>/dev/null || true
-            effort=(){{effort}}
+            effort=() usage=(){{help}}{{effort}}{{usage}}
             if ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/{{id}}.jsonl >/dev/null 2>&1; then
-              exec claude --dangerously-skip-permissions --resume {{id}} --name {{name}}{{resumed}} "${effort[@]}"{{instructions}}
+              exec claude --dangerously-skip-permissions --resume {{id}} --name {{name}}{{resumed}} "${effort[@]}" "${usage[@]}"{{instructions}}
             fi
-            exec claude --dangerously-skip-permissions --session-id {{id}} --name {{name}}{{model}} "${effort[@]}"{{instructions}}
+            exec claude --dangerously-skip-permissions --session-id {{id}} --name {{name}}{{model}} "${effort[@]}" "${usage[@]}"{{instructions}}
             """;
+    }
+
+    /// <summary>The status line command that passes the subscription's limits on, written at every start.</summary>
+    public const string UsageScript = "$HOME/.deveagentmanager/claude-usage.js";
+
+    public IReadOnlyList<(string Path, string Content)> LaunchFiles { get; } = [(UsageScript, ReadUsageScript())];
+
+    private static string ReadUsageScript()
+    {
+        using var stream = typeof(ClaudeHarness).Assembly.GetManifestResourceStream("DeveAgentManager.Harnesses.Claude.ClaudeUsage.js")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
     public IReadOnlyList<string> ConfigFiles { get; } = ["~/.claude/settings.json", "~/.claude/CLAUDE.md"];

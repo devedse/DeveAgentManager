@@ -1,0 +1,18 @@
+@* An agent or conversation and the part of a login's week it used. *@
+<div class="lu-share">
+    <span class="lu-logo lu-logo-small"><HarnessLogo HarnessId="@(HarnessId ?? "")" /></span>
+    <span class="lu-id-text">
+        @if (Href is null) { <span class="lu-name">@Share.Name</span> } else { <a class="lu-name" href="@Href" title="@Share.Name">@Share.Name</a> }
+        <span class="lu-sub">@Detail</span>
+    </span>
+    <span class="lu-share-bar" aria-hidden="true"><i style="@($"width:{UsageText.Css(Max <= 0 ? 0 : Share.Percent / Max * 100)}%")"></i></span>
+    <span class="lu-share-value">@UsageText.Percent(Share.Percent)</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public UsageShareDto Share { get; set; } = default!;
+    [Parameter] public string? HarnessId { get; set; }
+    [Parameter] public string Detail { get; set; } = "";
+    [Parameter] public double Max { get; set; }
+    [Parameter] public string? Href { get; set; }
+}

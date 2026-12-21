@@ -56,7 +56,7 @@ async function runSuite(scripts, capture = false) {
 if (suite === 'all' || suite === 'portal') {
     await runSuite(['auto-continue-dialog.mjs', 'delete-agent.mjs', 'shared-workspaces.mjs', 'agent-activity.mjs', 'session-migration.mjs', 'switch-failure.mjs', 'harness-reinstall.mjs',
         'workspace-sessions.mjs', 'project-workspaces.mjs', 'file-viewer.mjs', 'html-viewer.mjs', 'pdf-viewer.mjs', 'history-sync-settings.mjs',
-        'loading-states.mjs', 'agent-order.mjs', 'grok.mjs', 'access-management.mjs', 'model-defaults.mjs', 'pi-setup.mjs', 'tab-bars.mjs', 'nav-projects.mjs']);
+        'loading-states.mjs', 'agent-order.mjs', 'login-usage.mjs', 'grok.mjs', 'access-management.mjs', 'model-defaults.mjs', 'pi-setup.mjs', 'tab-bars.mjs', 'nav-projects.mjs']);
 }
 if (suite === 'all' || suite === 'interop') {
     await runSuite(['app-update.mjs', 'hold-to-confirm.mjs', 'runner-updates.mjs', 'runner-setup-update.mjs', 'touch-input.mjs', 'terminal-toolbar.mjs', 'codex-voice.mjs', 'file-paste.mjs',

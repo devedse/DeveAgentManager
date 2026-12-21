@@ -2,6 +2,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject SignedInUser Me
+@inject UsageClient Usage
 
 @* The agent's harness and login, and switching to another one (e.g. when a subscription ran out). Everyone with
    read-write access can switch it, but only to logins they and the owner have permission to use. *@
@@ -101,6 +102,7 @@
 
     private List<AccountDto> _accounts = [];
     private List<HarnessDto> _harnesses = [];
+    private List<LoginUsageDto> _usage = [];
     private CurrentUserDto? _me;
     private bool _open;
     private bool _busy;
@@ -132,6 +134,9 @@
             _me = await Me.GetAsync();
             _accounts = await Api.ListAccountsAsync();
             _loaded = true;
+            // The choices work without it.
+            try { _usage = await Usage.ListAsync(); }
+            catch (Exception ex) when (ex is ApiException or HttpRequestException) { }
         }
         catch (ApiException ex)
         {
@@ -141,6 +146,14 @@
         {
             _loadError = LoadingSection.Unreachable;
         }
+    }
+
+    /// <summary>Opens the menu from elsewhere in the toolbar.</summary>
+    public Task OpenAsync()
+    {
+        _open = true;
+        StateHasChanged();
+        return LoadAsync();
     }
 
     private async Task OnOpenChangedAsync()
@@ -163,10 +176,19 @@
                 else { <AccountIdentity Username="@account.CreatedByUsername" Name="@account.Name" /> }
                 @if (account is not null)
                 {
-                    <span class="account-identity-meta"> · @account.Id.ToString("N")[..6]@(account.IsDefault ? " (your default)" : "")</span>
+                    <span class="account-identity-meta"> · @account.Id.ToString("N")[..6]@if (account.IsDefault) { @(" (")<span class="switch-your">@("your ")</span>@("default)") }@if (current) { <span class="visually-hidden">@(" (now)")</span> }</span>
                 }
             </span>
-            @if (current)
+            @if (account is not null && _usage.FirstOrDefault(u => u.AccountId == account.Id) is { } usage && (usage.Week ?? usage.Short) is { } week)
+            {
+                @* Never taller than the name: a menu with many logins must stay short. *@
+                var back = usage.BlockedUntil ?? (usage.RunsOutSoon ? week.ResetsAt : null);
+                <span class="@($"switch-usage {(usage.BlockedUntil is null ? UsageText.Color(usage, week) : "lu-full")}")" title="@UsageText.Outlook(usage, DateTime.UtcNow, Usage.Zone)">
+                    <span class="switch-usage-value"><UsageMeter Percent="week.UsedPercent" Color="" />@UsageText.Percent(week.UsedPercent)</span>
+                    @if (back is { } at) { <span class="switch-usage-back">back @UsageText.When(at, DateTime.UtcNow, Usage.Zone)</span> }
+                </span>
+            }
+            else if (current && account is null)
             {
                 <span class="switch-note">now</span>
             }

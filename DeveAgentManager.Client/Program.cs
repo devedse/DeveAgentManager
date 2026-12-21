@@ -21,6 +21,7 @@ builder.Services.AddSingleton<PageVisibility>();
 builder.Services.AddSingleton<BrowserClock>();
 builder.Services.AddSingleton<AgentTaskViews>();
 builder.Services.AddSingleton<ContinueOffers>();
+builder.Services.AddSingleton<UsageClient>();
 builder.Services.AddSingleton<SharedArtifactScope>();
 builder.Services.AddSingleton<SignedInUser>();
 builder.Services.AddSingleton<ThemeService>();

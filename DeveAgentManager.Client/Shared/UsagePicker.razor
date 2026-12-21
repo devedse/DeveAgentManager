@@ -1,0 +1,48 @@
+@inject UsageClient Client
+
+@* Choosing a login by how much is left of it. Native radio buttons, so the keyboard works as usual. *@
+<fieldset class="lu-picker">
+    <legend>@Label</legend>
+    @foreach (var account in Accounts)
+    {
+        var usage = _logins.FirstOrDefault(l => l.AccountId == account.Id);
+        <label class="lu-pick">
+            <input type="radio" name="@_group" checked="@(Value == account.Id)" @onchange="() => ValueChanged.InvokeAsync(account.Id)" />
+            <span class="lu-pick-text">
+                <span class="lu-pick-name"><AccountIdentity Username="@account.CreatedByUsername" Name="@account.Name" /><span class="account-identity-meta"> · @account.Id.ToString("N")[..6]</span>
+                    @if (account.Id == _mostRoom) { <span class="lu-tag">Most room</span> }
+                    @if (account.IsDefault) { <span class="lu-tag lu-tag-quiet">Your default</span> }</span>
+                <span class="lu-sub">@(account.Kind != AccountKind.Subscription ? "API key, no subscription limit" : usage is null ? (_loaded ? "Limits not known" : "Loading limits…") : UsageText.Outlook(usage, DateTime.UtcNow, Client.Zone))</span>
+            </span>
+            @if (usage?.Week is { } week)
+            {
+                <span class="lu-pick-usage"><span>@UsageText.Percent(week.UsedPercent)</span><UsageMeter Percent="week.UsedPercent" Color="@UsageText.Color(usage, week)" Pace="UsageText.EvenPace(week, DateTime.UtcNow)" /></span>
+            }
+        </label>
+    }
+</fieldset>
+@if (HelperText is not null) { <div class="lu-sub lu-picker-help">@HelperText</div> }
+
+@code {
+    [Parameter] public string Label { get; set; } = "Account";
+    [Parameter] public string? HelperText { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<AccountDto> Accounts { get; set; } = [];
+    [Parameter] public Guid? Value { get; set; }
+    [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
+
+    private readonly string _group = $"login-{Guid.NewGuid():N}";
+    private List<LoginUsageDto> _logins = [];
+    private bool _loaded;
+    private Guid? _mostRoom;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Choosing works without it.
+        try { _logins = await Client.ListAsync(); }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException) { }
+        _loaded = true;
+    }
+
+    protected override void OnParametersSet() => _mostRoom = UsageText.MostRoom(_logins.Where(l => Accounts.Any(a => a.Id == l.AccountId)));
+    protected override bool ShouldRender() { OnParametersSet(); return true; }
+}

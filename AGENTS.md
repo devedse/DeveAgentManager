@@ -36,6 +36,15 @@ to the original observation, and never resend merely because the same error rema
 state separate from whether continuation can currently proceed. See [docs/usage-limit-continuations.md](docs/usage-limit-continuations.md)
 for the regression matrix and diagnostics required when changing this flow.
 
+## Usage of subscription logins
+
+The newest reading of a login counts, whatever its source. Readings from a Runner are untrusted: they count only for the
+login the agent runs with. Read limits only from requests that use nothing, and never call a provider's reset or
+"consume" endpoint. The split per agent is an estimate; say so wherever it is shown. Every place that shows usage takes
+its words from `UsageText` and its data from `UsageClient`; `LoginUsageChanged` only reloads components that opt in with
+`ShowsLoginUsage`. The Continue with menu must not get longer by it (`login-usage.mts` measures its rows). See
+[docs/login-usage.md](docs/login-usage.md).
+
 ## UI: explanations go in help tips
 
 Keep pages short. A heading or field gets at most one short line of visible text; anything longer goes behind a (?)

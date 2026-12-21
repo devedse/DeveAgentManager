@@ -584,3 +584,59 @@ public class AuditEvent
 
     public string? Detail { get; set; }
 }
+
+/// <summary>The newest reading of a subscription login's limits (see docs/login-usage.md).</summary>
+public class AccountUsage
+{
+    public Guid AccountId { get; set; }
+
+    public string? Plan { get; set; }
+    public string? Extra { get; set; }
+    public bool CanExceed { get; set; }
+
+    public int? ShortMinutes { get; set; }
+    public double ShortUsed { get; set; }
+    public DateTime? ShortResetsAt { get; set; }
+
+    public int? WeekMinutes { get; set; }
+    public double WeekUsed { get; set; }
+    public DateTime? WeekResetsAt { get; set; }
+
+    /// <summary>When the numbers were current, by the Manager's clock.</summary>
+    public DateTime? ReadAt { get; set; }
+
+    /// <summary>When the provider is asked again, for harnesses that can.</summary>
+    public DateTime? NextCheckAt { get; set; }
+
+    public string? Problem { get; set; }
+
+    /// <summary>Readings from before this was recorded were looked up in the saved conversations.</summary>
+    public bool HistoryImported { get; set; }
+}
+
+/// <summary>The week's use at a moment, kept whenever it changed.</summary>
+public class AccountUsagePoint
+{
+    public Guid AccountId { get; set; }
+    public DateTime At { get; set; }
+    public double Used { get; set; }
+}
+
+/// <summary>One 5-hour, weekly or monthly window of a login, with the most that was used.</summary>
+public class AccountUsageWindow
+{
+    public Guid AccountId { get; set; }
+    public int Minutes { get; set; }
+    public DateTime ResetsAt { get; set; }
+    public double Used { get; set; }
+    public DateTime LastAt { get; set; }
+}
+
+/// <summary>Tokens a conversation used with a login in an hour, to tell what used the week.</summary>
+public class AccountSpend
+{
+    public Guid AccountId { get; set; }
+    public Guid SessionId { get; set; }
+    public DateTime Hour { get; set; }
+    public long Tokens { get; set; }
+}

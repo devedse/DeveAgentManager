@@ -7,7 +7,7 @@ namespace DeveAgentManager.Client.Services;
 public sealed class BrowserClock(IJSRuntime js) : IAsyncDisposable
 {
     private Task<IJSObjectReference>? _module;
-    private async Task<TimeZoneInfo> ZoneAsync()
+    public async Task<TimeZoneInfo> ZoneAsync()
     {
         var module = await (_module ??= js.InvokeAsync<IJSObjectReference>("import", "./js/schedule-time.js").AsTask());
         // Read each time so changing the device's timezone does not require reloading the Portal.

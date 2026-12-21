@@ -59,9 +59,13 @@
                 <span class="toolbar-item terminal-quick-desktop" data-toolbar="quick"><QuickCommandMenu AgentId="AgentId" HarnessId="@_agent.HarnessId" Disabled="_busy" /></span>
                 <span class="toolbar-item" data-toolbar="viewers"><AgentViewers AgentId="_agent.Id" OwnTty="@_terminal?.Tty" Harness="@_agent.HarnessId" /></span>
             }
+            @if (running && read)
+            {
+                <span class="toolbar-item" data-toolbar="usage"><UsageChip Agent="_agent" OnSwitch="@(write ? EventCallback.Factory.Create(this, () => _switchMenu?.OpenAsync() ?? Task.CompletedTask) : default)" /></span>
+            }
             @if (write)
             {
-                <AgentSwitchMenu Agent="_agent" Switched="OnSwitchedAsync" Disabled="_busy" />
+                <AgentSwitchMenu @ref="_switchMenu" Agent="_agent" Switched="OnSwitchedAsync" Disabled="_busy" />
             }
             @if (read)
             {
@@ -107,6 +111,10 @@
                             {
                                 <AgentViewers AgentId="_agent.Id" OwnTty="@_terminal?.Tty" Harness="@_agent.HarnessId" InMenu="true" />
                             }
+                        }
+                        @if (running && Overflowed("usage"))
+                        {
+                            <UsageChip Agent="_agent" InMenu="true" />
                         }
                         @if (Overflowed("awake"))
                         {
@@ -300,14 +308,18 @@
     private IJSObjectReference? _toolbarModule;
     private DotNetObjectReference<AgentTerminal>? _toolbarSelf;
     private HashSet<string> _overflow = [];
+    private AgentSwitchMenu? _switchMenu;
 
-    /// <summary>What leaves the toolbar first when it runs out of room. Only the last seven get an entry in the ⋮ menu.</summary>
+    /// <summary>What leaves the toolbar first when it runs out of room. Only the last eight get an entry in the ⋮ menu.</summary>
     private static readonly object[] ToolbarOverflow =
     [
         new { key = "hint", selector = ".terminal-hint" },
         new { key = "avatar", selector = ".terminal-avatar" },
+        // The usage chip keeps its bars.
+        new { key = "usage-text", selector = ".lu-chip-text" },
         // The harness/account button keeps its icon.
         new { key = "switch-label", selector = ".switch-chip-label" },
+        new { key = "usage", selector = "[data-toolbar='usage']" },
         new { key = "viewers", selector = "[data-toolbar='viewers']" },
         new { key = "quick", selector = "[data-toolbar='quick']" },
         new { key = "images", selector = "[data-toolbar='images']" },
@@ -317,7 +329,7 @@
         new { key = "limit", selector = "[data-toolbar='limit']" },
     ];
 
-    private static readonly string[] MenuEntries = ["viewers", "quick", "images", "files", "tasks", "awake", "limit"];
+    private static readonly string[] MenuEntries = ["usage", "viewers", "quick", "images", "files", "tasks", "awake", "limit"];
 
     private bool Overflowed(string key) => _overflow.Contains(key);
 

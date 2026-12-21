@@ -1,0 +1,105 @@
+@inject ManagerApi Api
+@inject UsageClient Client
+@inject ISnackbar Snackbar
+
+@* Moves the running agents of a login that runs out to another one. Returns true when any agent was switched. *@
+<MudDialog>
+    <TitleContent>
+        <div class="help-heading"><MudText Typo="Typo.h6">Switch agents of @Login.Name</MudText>
+            <HelpTip Label="Switching agents to another login">
+                <p>Each chosen agent restarts with the other login and resumes its conversation in the same folder. A reply that is being written is cut off.</p>
+                <p>An agent of someone else can only switch when its owner may use the login too. The login is copied to the agent's Runner, where everyone with access to that Runner can read it.</p>
+                <p>Nothing switches back by itself.</p>
+            </HelpTip></div>
+    </TitleContent>
+    <DialogContent>
+        <LoadingSection Loaded="_loaded" Error="@_loadError" Retry="LoadAsync" Label="Loading its agents">
+        <Placeholder><SkeletonForm /></Placeholder>
+        <ChildContent>
+            <UsagePicker Label="Continue with" Accounts="_accounts" @bind-Value="_target" />
+            <div class="lu-picker-title">Agents</div>
+            @if (_agents.Count == 0) { <p class="lu-sub">None of its running agents can be switched by you.</p> }
+            @foreach (var agent in _agents)
+            {
+                <div class="lu-switch-agent">
+                    <MudCheckBox T="bool" Value="_chosen.Contains(agent.Id)" ValueChanged="on => { if (on) _chosen.Add(agent.Id); else _chosen.Remove(agent.Id); }" Disabled="@(_busy || _results.GetValueOrDefault(agent.Id) == "")" Dense="true" Color="Color.Primary" Label="@WorkspaceGroups.DisplayName(agent)" />
+                    <span class="@($"lu-sub {(_results.GetValueOrDefault(agent.Id) is { Length: > 0 } ? "lu-problem" : "")}")">@(_results.TryGetValue(agent.Id, out var result) ? result.Length == 0 ? "Switched" : result : _switching == agent.Id ? "Switching…" : agent.Activity?.Status == AgentActivityStatus.Working ? "Working now" : agent.RunnerName)</span>
+                </div>
+            }
+        </ChildContent>
+        </LoadingSection>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_busy" OnClick="() => Dialog.Close(DialogResult.Ok(_any))">@(_any ? "Close" : "Cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || _target is null || Chosen.Count == 0)" OnClick="SwitchAsync">@(_busy ? "Switching…" : $"Switch {UsageText.Agents(Chosen.Count)}")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public LoginUsageDto Login { get; set; } = default!;
+
+    private List<AccountDto> _accounts = [];
+    private List<AgentDto> _agents = [];
+    private readonly HashSet<Guid> _chosen = [];
+    /// <summary>Per agent: empty when it switched, else why not.</summary>
+    private readonly Dictionary<Guid, string> _results = [];
+    private Guid? _target, _switching;
+    private bool _loaded, _busy, _any;
+    private string? _loadError;
+
+    private List<AgentDto> Chosen => _agents.Where(a => _chosen.Contains(a.Id) && _results.GetValueOrDefault(a.Id) != "").ToList();
+
+    public static async Task<bool> ShowAsync(IDialogService dialogs, LoginUsageDto login)
+    {
+        var dialog = await dialogs.ShowAsync<SwitchUsageDialog>(null, new DialogParameters<SwitchUsageDialog> { { d => d.Login, login } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false });
+        return await dialog.Result is { Canceled: false, Data: true };
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        try
+        {
+            var logins = await Client.ListAsync();
+            _accounts = (await Api.ListAccountsAsync()).Where(a => a.HarnessId == Login.HarnessId && a.Id != Login.AccountId && a.Enabled && a.Access >= AccountAccess.Use)
+                .OrderBy(a => logins.FirstOrDefault(l => l.AccountId == a.Id) is { Week: { } week, BlockedUntil: null } ? week.UsedPercent : 101).ToList();
+            _target = UsageText.MostRoom(logins.Where(l => l.AccountId == Login.AccountId || _accounts.Any(a => a.Id == l.AccountId))) is { } room && room != Login.AccountId ? room : _accounts.FirstOrDefault()?.Id;
+            _agents = (await Api.ListAgentsAsync()).Where(a => a is { State: AgentState.Running, MovePending: false, RunnerState: RunnerState.Ready, Access: >= AgentAccess.Write }
+                && a.HarnessId == Login.HarnessId && (a.RunningAccountId ?? a.AccountId) == Login.AccountId).ByLastReply().ToList();
+            _chosen.UnionWith(_agents.Select(a => a.Id));
+            _loaded = true;
+        }
+        catch (ApiException ex) { _loadError = ex.Message; }
+        catch (HttpRequestException) { _loadError = LoadingSection.Unreachable; }
+    }
+
+    private async Task SwitchAsync()
+    {
+        if (_target is not { } target) return;
+        _busy = true;
+        foreach (var agent in Chosen)
+        {
+            _switching = agent.Id;
+            _results.Remove(agent.Id);
+            StateHasChanged();
+            try
+            {
+                await Api.SwitchAgentAsync(agent.Id, Login.HarnessId, target);
+                (_results[agent.Id], _any) = ("", true);
+            }
+            catch (ApiException ex) { _results[agent.Id] = ex.Message; }
+            // The Manager may have switched it: the agent's own page tells.
+            catch (HttpRequestException) { _results[agent.Id] = "The connection was interrupted. Check the agent before trying again."; }
+        }
+        (_switching, _busy) = (null, false);
+        if (_results.Values.All(r => r.Length == 0))
+        {
+            Snackbar.Add($"{UsageText.Agents(_results.Count)} switched.", Severity.Success);
+            Dialog.Close(DialogResult.Ok(true));
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using DeveAgentManager.Contracts;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -387,6 +388,57 @@ public sealed class CodexHarness(HttpMessageHandler? tokenHandler = null) : IHar
         auth["last_refresh"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.ffffffZ");
         return auth.ToJsonString();
     }
+
+    /// <summary>What the Codex CLI's /status asks (codex-rs/backend-client/src/client/rate_limit_resets.rs, 0.179.0). Reading it uses nothing.</summary>
+    public const string UsageUrl = "https://chatgpt.com/backend-api/wham/usage";
+
+    public bool ReadsUsage => true;
+
+    public async Task<LoginUsageReading> ReadUsageAsync(string secret, CancellationToken cancellationToken)
+    {
+        var tokens = JsonNode.Parse(secret)?["tokens"];
+        if (tokens?["access_token"]?.GetValue<string>() is not { Length: > 0 } access) throw new UsageReadException("The ChatGPT login has no access token. Connect it again.");
+        using var request = new HttpRequestMessage(HttpMethod.Get, UsageUrl);
+        request.Headers.Authorization = new("Bearer", access);
+        request.Headers.UserAgent.ParseAdd("DeveAgentManager");
+        if (tokens["account_id"]?.GetValue<string>() is { Length: > 0 } account) request.Headers.Add("ChatGPT-Account-Id", account);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode) throw UsageReadException.From("ChatGPT", response);
+        return ParseUsage(JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!.AsObject(), DateTime.UtcNow);
+    }
+
+    internal static LoginUsageReading ParseUsage(JsonObject usage, DateTime at)
+    {
+        var limits = usage["rate_limit"] as JsonObject;
+        var windows = new[] { limits?["primary_window"], limits?["secondary_window"] }.OfType<JsonObject>().Select(w => new UsageWindowDto(
+            (int)(Number(w["limit_window_seconds"]) / 60), Number(w["used_percent"]),
+            Number(w["reset_at"]) is > 0 and var reset ? DateTimeOffset.FromUnixTimeSeconds((long)reset).UtcDateTime : null)).Where(w => w.Minutes > 0).ToList();
+        var credits = usage["credits"] as JsonObject;
+        var unlimited = credits?["unlimited"]?.GetValue<bool>() == true;
+        var hasCredits = credits?["has_credits"]?.GetValue<bool>() == true;
+        var resets = (int)Number(usage["rate_limit_reset_credits"]?["available_count"]);
+        var extra = new[]
+        {
+            resets > 0 ? $"{resets} saved reset{(resets == 1 ? "" : "s")}" : null,
+            unlimited ? "unlimited credits" : hasCredits && decimal.TryParse((string?)credits!["balance"], System.Globalization.CultureInfo.InvariantCulture, out var balance)
+                ? $"{balance.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} credits" : null,
+        }.OfType<string>().ToList();
+        return new(at, windows, PlanName((string?)usage["plan_type"]), extra.Count == 0 ? null : string.Join(", ", extra), unlimited || hasCredits);
+    }
+
+    private static double Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number) ? number : 0;
+
+    /// <summary>ChatGPT's plan ids as people know them; an unknown one is shown as it is.</summary>
+    internal static string? PlanName(string? id) => id switch
+    {
+        null or "" or "unknown" => null,
+        "prolite" => "Pro Lite",
+        "promax" => "Pro Max",
+        "team" or "business" => "Business",
+        "edu" or "education" => "Edu",
+        "k12" => "K-12",
+        _ => char.ToUpperInvariant(id[0]) + id[1..].Replace('_', ' '),
+    };
 
     /// <summary>A JWT's exp claim; null when it can't be read (then the login is renewed).</summary>
     internal static DateTimeOffset? Expiry(string? jwt)

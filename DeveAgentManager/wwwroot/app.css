@@ -2337,6 +2337,12 @@ html:has(.terminal-layout) body {
     font-size: 0.75rem;
 }
 
+/* A login's usage, on the line of its name: it must not make the menu longer. The check mark says which login is in use. */
+.switch-usage { display: grid; justify-items: end; margin-block: -6px; color: var(--dam-muted); font-size: .75rem; line-height: 1.2; white-space: nowrap; }
+.switch-usage-value { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+.switch-usage-value .lu-meter { width: 28px; height: 4px; margin: 0; }
+.switch-usage-back { font-size: .68rem; }
+
 .switch-connect {
     color: var(--mud-palette-primary);
     font-size: 0.85rem;
@@ -4192,3 +4198,206 @@ span.skeleton { display: inline-block; vertical-align: middle; }
 .memory-guard-text .help-heading { flex-wrap: wrap; }
 .memory-guard-title { font-weight: 600; overflow-wrap: anywhere; }
 .memory-guard-detail, .memory-guard-stop { color: var(--dam-muted); font-size: .8rem; overflow-wrap: anywhere; }
+
+/* ---------- Usage of subscription logins (docs/login-usage.md) ---------- */
+
+:root { --lu-warn: #dc9a1f; --lu-hatch: #3a455c; }
+:root[data-theme="light"] { --lu-warn: #c2690c; --lu-hatch: #c3c9d6; }
+.lu-ok { --lu: var(--dam-primary); }
+.lu-warn { --lu: var(--lu-warn); }
+.lu-full { --lu: var(--dam-error); }
+.lu-sub { color: var(--dam-muted); font-size: .8rem; }
+.lu-none { margin: 12px 0 0; }
+.lu-faint { color: var(--dam-faint); font-weight: 600; }
+.lu-problem { color: var(--dam-error); }
+.lu-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lu-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lu-id-text { display: grid; min-width: 0; }
+.lu-id-text > .lu-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lu-name { min-width: 0; overflow: hidden; color: var(--dam-text); font-size: .92rem; font-weight: 600; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+a.lu-name:hover { text-decoration: underline; }
+.lu-logo { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid var(--dam-border); border-radius: 10px; background: var(--dam-surface-3); }
+.lu-logo-small { width: 30px; height: 30px; border-radius: 8px; }
+
+.lu-callout { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; padding: 16px 20px; border: 1px solid color-mix(in srgb, var(--dam-warning) 38%, var(--dam-border)); border-radius: var(--dam-radius); background: color-mix(in srgb, var(--dam-warning) 7%, var(--dam-surface)); }
+.lu-callout > .mud-icon-root { flex: none; color: var(--dam-warning); }
+.lu-callout-text { flex: 1; min-width: 0; }
+.lu-callout-text b { display: block; font-size: 1.05rem; font-weight: 650; }
+.lu-callout-text span { color: var(--dam-muted); font-size: .875rem; }
+
+.lu-range { display: flex; flex: none; gap: 2px; padding: 2px; border: 1px solid var(--dam-border); border-radius: 8px; background: var(--dam-surface-2); }
+.lu-range button { padding: 4px 10px; border: 0; border-radius: 5px; background: none; color: var(--dam-muted); font: inherit; font-size: .76rem; cursor: pointer; }
+.lu-range button[aria-pressed="true"] { background: var(--dam-primary-soft); color: var(--dam-primary-text); }
+.lu-range button:focus-visible, .lu-row:focus-visible, .lu-chip:focus-visible, .lu-glance-row:focus-visible { outline: 2px solid var(--dam-primary); outline-offset: -2px; }
+
+/* The Runway: a time axis, then a row per login. */
+.lu-runway { container-type: inline-size; }
+.lu-axis, .lu-row { display: grid; grid-template-columns: 212px minmax(0, 1fr) 96px 96px; column-gap: 22px; }
+.lu-axis { align-items: end; height: 30px; padding: 0 12px 7px; color: var(--dam-muted); font-size: .74rem; }
+.lu-ticks { position: relative; height: 16px; font-variant-numeric: tabular-nums; }
+.lu-ticks span { position: absolute; transform: translateX(6px); white-space: nowrap; }
+.lu-ticks s { text-decoration: none; }
+.lu-ticks .lu-now { transform: none; color: var(--dam-text); font-weight: 600; }
+.lu-row { position: relative; align-items: center; width: 100%; height: 76px; padding: 0 12px; border: 0; border-top: 1px solid var(--dam-border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lu-row:hover, .lu-glance-row:hover { background: var(--dam-hover); }
+.lu-lane { position: relative; align-self: stretch; }
+.lu-grid { position: absolute; inset: 0; pointer-events: none; }
+.lu-grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--dam-border); }
+.lu-unread { position: absolute; top: 50%; right: 0; left: 0; padding-right: 8px; transform: translateY(-50%); background: var(--dam-surface); color: var(--dam-muted); font-size: .8rem; }
+.lu-seg { position: absolute; top: 20px; height: 18px; border-radius: 4px; }
+.lu-seg-go { background: var(--dam-primary); }
+.lu-seg-warn { background: var(--lu-warn); }
+.lu-seg-credits { background: color-mix(in srgb, var(--dam-teal) 60%, var(--dam-surface)); }
+.lu-seg-next { background: color-mix(in srgb, var(--dam-primary) 24%, var(--dam-surface)); }
+.lu-seg-wait { background: repeating-linear-gradient(135deg, var(--lu-hatch) 0 2px, transparent 2px 7px); box-shadow: inset 0 0 0 1px var(--dam-border-strong); }
+.lu-mark { position: absolute; top: 29px; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--dam-text); box-shadow: 0 0 0 3px var(--dam-surface); }
+.lu-mark-short { background: var(--dam-surface); box-shadow: inset 0 0 0 2.5px var(--dam-text), 0 0 0 3px var(--dam-surface); }
+.lu-lane-label { position: absolute; top: 45px; color: var(--dam-muted); font-size: .76rem; white-space: nowrap; }
+.lu-lane-label b { color: var(--dam-text); font-weight: 600; }
+.lu-say { display: none; }
+.lu-number { display: block; min-width: 0; font-variant-numeric: tabular-nums; }
+.lu-number > .lu-sub { display: block; font-size: .74rem; white-space: nowrap; }
+.lu-number-value { display: flex; align-items: baseline; justify-content: space-between; font-size: 1rem; font-weight: 650; }
+.lu-number-value em { display: none; color: var(--dam-muted); font-size: .72rem; font-style: normal; font-weight: 500; }
+.lu-meter { position: relative; display: block; height: 5px; margin: 5px 0; border-radius: 9px; background: color-mix(in srgb, var(--lu) 22%, var(--dam-surface)); }
+.lu-meter i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--lu); }
+.lu-meter u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--dam-text); box-shadow: 0 0 0 1.5px var(--dam-surface); }
+.lu-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 14px 12px 0; border-top: 1px solid var(--dam-border); color: var(--dam-muted); font-size: .78rem; }
+.lu-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.lu-legend i { width: 22px; height: 10px; border-radius: 3px; }
+.lu-legend .lu-pace { width: 2px; height: 13px; border-radius: 1px; background: var(--dam-text); }
+.lu-legend .lu-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dam-text); }
+.lu-legend .lu-dot-short { background: none; box-shadow: inset 0 0 0 2.5px var(--dam-text); }
+.lu-legend .lu-dash { height: 0; border-top: 2px dashed var(--dam-muted); border-radius: 0; }
+
+.lu-two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 20px; margin-top: 20px; }
+.lu-share { display: grid; grid-template-columns: 30px minmax(0, 150px) minmax(0, 1fr) 44px; align-items: center; gap: 4px 14px; padding: 9px 0; border-top: 1px solid var(--dam-border); }
+.help-heading + .lu-share { border-top: 0; }
+.lu-share-bar { height: 10px; }
+.lu-share-bar i { display: block; min-width: 2px; height: 100%; border-radius: 0 4px 4px 0; background: var(--dam-primary); }
+.lu-share-value { font-size: .88rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.lu-weeks { display: grid; grid-template-columns: minmax(0, 130px) minmax(0, 1fr); align-items: end; gap: 16px; padding: 9px 0; border-top: 1px solid var(--dam-border); }
+.lu-head + .lu-weeks { border-top: 0; }
+.lu-week-bars { display: grid; grid-template-columns: repeat(6, 1fr); align-items: end; gap: 8px; height: 40px; border-bottom: 1px solid var(--dam-border-strong); }
+.lu-week-bars i { min-height: 2px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--dam-primary) 45%, var(--dam-surface)); }
+.lu-week-bars .lu-week-full { background: var(--lu-warn); }
+.lu-week-bars .lu-week-now { background: var(--dam-primary); }
+.lu-week-bars .lu-week-none { background: none; }
+.lu-weeks-axis { padding: 0; border-top: 0; color: var(--dam-muted); font-size: .72rem; }
+.lu-weeks-axis div { display: flex; justify-content: space-between; }
+.lu-key { display: inline-flex; align-items: center; gap: 8px; color: var(--dam-muted); font-size: .78rem; white-space: nowrap; }
+.lu-key i { width: 10px; height: 10px; border-radius: 3px; background: var(--lu-warn); }
+
+/* A login's details. Lines are drawn in a stretched box, text beside it in HTML, so both stay sharp at any width. */
+.lu-story { max-width: 68ch; margin: 0 0 4px; font-size: 1rem; line-height: 1.5; }
+.help-heading:has(> .lu-h3) { margin: 16px 0 4px; }
+.help-heading > .lu-h3 { margin: 0; }
+.lu-h3 { margin: 20px 0 4px; font-size: 1rem; font-weight: 600; }
+.lu-chart { display: grid; grid-template-columns: 40px minmax(0, 1fr); margin-top: 8px; }
+.lu-chart-y { display: flex; flex-direction: column; justify-content: space-between; height: 214px; margin-top: -7px; padding-right: 8px; color: var(--dam-muted); font-size: .74rem; text-align: right; }
+.lu-plot { position: relative; height: 200px; border-bottom: 1px solid var(--dam-border-strong); background: linear-gradient(var(--dam-border), var(--dam-border)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--dam-border), var(--dam-border)) 0 50% / 100% 1px no-repeat; }
+.lu-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lu-plot line, .lu-plot path { fill: none; vector-effect: non-scaling-stroke; }
+.lu-plot .lu-even { stroke: var(--dam-muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.lu-plot .lu-line { stroke: var(--lu); stroke-width: 2.5; stroke-linejoin: round; }
+.lu-plot .lu-area { fill: var(--lu); opacity: .1; }
+.lu-plot .lu-ahead { stroke: var(--lu); stroke-width: 2; stroke-dasharray: 2 5; stroke-linecap: round; }
+.lu-day { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--dam-border); }
+.lu-empty { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--lu-hatch) 0 2px, transparent 2px 7px); opacity: .55; }
+.lu-here { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border: 2.5px solid var(--dam-surface); border-radius: 50%; background: var(--lu); }
+.lu-chart-label { position: absolute; margin-left: 12px; padding: 1px 6px; border-radius: 5px; background: var(--dam-surface); font-size: .8rem; white-space: nowrap; }
+.lu-chart-label.lu-before { margin-left: -12px; transform: translateX(-100%); }
+.lu-slice { position: absolute; top: 0; bottom: 0; }
+.lu-slice:hover { background: color-mix(in srgb, var(--dam-text) 12%, transparent); }
+.lu-chart-x { position: relative; grid-column: 2; height: 20px; color: var(--dam-muted); font-size: .74rem; }
+.lu-chart-x span { position: absolute; top: 4px; transform: translateX(4px); white-space: nowrap; }
+.lu-chart-x s { text-decoration: none; white-space: pre; }
+.lu-chart-legend { padding: 6px 0 0 40px; border: 0; }
+.lu-chart-low .lu-plot { height: 60px; }
+.lu-chart-low .lu-chart-y { height: 74px; }
+.lu-window { position: absolute; bottom: 0; min-width: 3px; border-radius: 4px 4px 0 0; background: var(--lu); }
+.lu-conversations { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; }
+.lu-conversations .lu-share { grid-template-columns: 30px minmax(0, 1.6fr) minmax(0, 1fr) 40px; }
+.lu-conversations .lu-share:nth-child(-n + 2) { border-top: 0; }
+
+/* The glance in the top bar and the chip in an agent's toolbar. */
+.lu-popover { max-width: calc(100vw - 16px); }
+.lu-glance { width: min(348px, calc(100vw - 16px)); padding: 8px 12px; }
+.lu-glance-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; width: calc(100% + 16px); margin: 0 -8px; padding: 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lu-glance-value { font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.lu-glance-more { grid-column: 2 / 4; }
+.lu-glance-lane { position: relative; display: block; height: 7px; margin: 5px 0 3px; }
+.lu-glance-lane .lu-seg { top: 0; height: 7px; border-radius: 2px; }
+.lu-glance-lane .lu-mark { top: 3.5px; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; box-shadow: 0 0 0 2px var(--dam-surface); }
+/* A login without readings has no chip, and then no place in the toolbar or its menu either. */
+.toolbar-item[data-toolbar="usage"]:not(:has(.lu-chip)) { display: none; }
+.lu-chip { display: inline-flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border: 1px solid var(--dam-border-strong); border-radius: 99px; background: var(--dam-surface-2); color: var(--dam-text); font: inherit; font-size: .78rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.lu-chip:hover { background: var(--dam-surface-3); }
+.lu-chip-bars { display: grid; gap: 3px; width: 28px; }
+.lu-chip-bars .lu-meter { height: 4px; margin: 0; }
+.lu-chip-text { display: inline-flex; gap: 9px; font-variant-numeric: tabular-nums; }
+.lu-chip-text em { margin-right: 4px; color: var(--dam-muted); font-style: normal; font-weight: 500; }
+.lu-chip-panel > p { margin: 12px 0; }
+.lu-chip-window { display: grid; grid-template-columns: 1fr auto; margin-top: 12px; font-size: .84rem; }
+.lu-chip-window .lu-meter { grid-column: 1 / 3; }
+.lu-chip-actions { display: flex; gap: 8px; }
+.lu-chip-actions > * { flex: 1; }
+
+/* Choosing a login. */
+.lu-picker { min-width: 0; max-height: 300px; margin: 12px 0 0; padding: 0; overflow-y: auto; border: 0; }
+.lu-picker legend, .lu-picker-title { margin: 0 0 4px 2px; color: var(--dam-muted); font-size: .8rem; }
+.lu-picker-title { margin-top: 18px; }
+.lu-picker-help { margin: 4px 2px 0; }
+.lu-pick { display: grid; grid-template-columns: 18px minmax(0, 1fr) 96px; align-items: center; gap: 2px 14px; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
+.lu-pick:hover { background: var(--dam-hover); }
+.lu-pick:has(input:checked) { border-color: color-mix(in srgb, var(--dam-primary) 45%, transparent); background: var(--dam-primary-soft); }
+.lu-pick:has(input:focus-visible) { outline: 2px solid var(--dam-primary); outline-offset: -2px; }
+.lu-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--dam-primary); }
+.lu-pick input:focus-visible { outline: none; box-shadow: none; }
+.lu-pick-text { display: grid; min-width: 0; }
+.lu-pick-name { overflow-wrap: anywhere; font-size: .9rem; }
+.lu-pick-usage { font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.lu-tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 9px; background: var(--dam-primary-soft); color: var(--dam-primary-text); font-size: .7rem; font-weight: 700; white-space: nowrap; }
+.lu-tag-quiet { background: var(--dam-surface-3); color: var(--dam-muted); }
+.lu-switch-agent { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* By the panel's own width: next to the menu a tablet has less room than its screen. */
+@container (max-width: 950px) {
+    .lu-axis, .lu-row { grid-template-columns: 180px minmax(0, 1fr) 86px 86px; column-gap: 16px; }
+}
+@container (max-width: 800px) {
+    .lu-axis { grid-template-columns: 1fr; padding: 0 0 6px; }
+    .lu-axis > :not(.lu-ticks), .lu-ticks s { display: none; }
+    .lu-row { grid-template-columns: minmax(0, 1fr) 62px 62px; align-items: start; column-gap: 14px; height: auto; padding: 14px 0 6px; }
+    .lu-lane { grid-column: 1 / -1; grid-row: 2; height: 58px; }
+    .lu-lane .lu-seg { top: 12px; }
+    .lu-lane .lu-mark { top: 21px; }
+    .lu-lane .lu-lane-label { display: none; }
+    .lu-say { position: absolute; top: 36px; left: 0; display: block; color: var(--dam-muted); font-size: .78rem; }
+    .lu-number > .lu-sub { display: none; }
+    .lu-number-value { font-size: .92rem; }
+    .lu-number-value em { display: inline; }
+    .lu-legend { padding: 12px 0 0; }
+}
+@media (max-width: 1100px) {
+    .lu-two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+    .lu-callout { flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 14px; }
+    .lu-callout .mud-button-root { width: 100%; }
+    .lu-chart-legend { padding-left: 40px; }
+    .lu-chart-x s { display: none; }
+    .lu-conversations { grid-template-columns: minmax(0, 1fr); }
+    .lu-conversations .lu-share:nth-child(2) { border-top: 1px solid var(--dam-border); }
+    .lu-share, .lu-conversations .lu-share { grid-template-columns: 30px minmax(0, 1.4fr) minmax(0, 1fr) 40px; gap: 4px 10px; }
+    .lu-pick { grid-template-columns: 18px minmax(0, 1fr) 60px; gap: 2px 10px; }
+}
+@media (max-width: 400px) {
+    .lu-chart-x span { font-size: .62rem; transform: translateX(2px); }
+}
+@media (max-width: 600px) {
+    .lu-gauge { display: none; }
+    .switch-your, .switch-usage-value .lu-meter { display: none; }
+    .switch-usage.lu-warn .switch-usage-value, .switch-usage.lu-full .switch-usage-value { color: var(--lu); font-weight: 600; }
+    .switch-menu .switch-option { padding-left: 12px; }
+}

@@ -234,6 +234,14 @@ public sealed partial class AccountService(
         }
     }
 
+    /// <summary>Asks the provider how much of the subscription is used, with the login as it is now (renewed when due).</summary>
+    internal async Task<LoginUsageReading> ReadUsageAsync(Account account, CancellationToken cancellationToken)
+    {
+        var current = await RenewIfDueAsync(account, cancellationToken) ?? throw new UsageReadException("The login was removed.");
+        var secret = protector.Unprotect(current.ProtectedSecret) ?? throw new UsageReadException("The login can't be read. Connect it again.");
+        return await GetHarness(current.HarnessId).ReadUsageAsync(secret, cancellationToken);
+    }
+
     /// <summary>Only when nobody reconnected or removed the account since it was read.</summary>
     private static async Task<bool> SaveIfUnchangedAsync(ManagerDbContext db, Account read,
         Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<Account>> set) =>
