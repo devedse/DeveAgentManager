@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../DeveAgentManager.Core/DeveAgentManager.Core.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
-    <PackageReference Include="Blake3" Version="3.0.2" />
+    <PackageReference Include="Blake3" Version="3.0.5" />
     <EmbeddedResource Include="Scripts/*.py" />
   </ItemGroup>
 </Project>
