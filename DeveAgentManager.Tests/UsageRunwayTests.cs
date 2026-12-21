@@ -89,6 +89,8 @@ public sealed class UsageRunwayTests
         Assert.Null(UsageText.MostRoom([some]));
         Assert.Null(UsageText.MostRoom([some, Login() with { ReadAt = null }]));
         Assert.Equal(50, UsageText.EvenPace(some.Week, Now));
+        Assert.Equal(40, UsageText.EvenPace(some.Short, Now));
+        Assert.Null(UsageText.EvenPace(new(300, 0, null), Now));
         Assert.Equal($"Plus · {some.AccountId.ToString("N")[..6]}", UsageText.Name(some, [full, some]));
         Assert.Equal("Plus", UsageText.Name(some, [some]));
     }

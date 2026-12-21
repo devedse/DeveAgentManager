@@ -77,8 +77,8 @@
                             <span class="lu-say">@UsageText.Outlook(login, _now, Client.Zone)</span>
                         }
                     </span>
-                    @Number(login, login.Short, null)
-                    @Number(login, login.Week, UsageText.EvenPace(login.Week, _now))
+                    @Number(login, login.Short)
+                    @Number(login, login.Week)
                 </button>
             }
             <div class="lu-legend" aria-hidden="true">
@@ -181,14 +181,14 @@
     private string Description(LoginUsageDto login) => $"{Name(login)}, {About(login)}. {UsageText.Outlook(login, _now, Client.Zone)}."
         + (login.Short is { } hours ? $" 5 hours: {UsageText.Percent(hours.UsedPercent)}." : "") + (login.Week is { } week ? $" {UsageText.Period(week)}: {UsageText.Percent(week.UsedPercent)}." : "") + " Details";
 
-    private RenderFragment Number(LoginUsageDto login, UsageWindowDto? window, double? pace) => __builder =>
+    private RenderFragment Number(LoginUsageDto login, UsageWindowDto? window) => __builder =>
     {
         <span class="lu-number">
             @if (window is null) { <span class="lu-faint">@(login.ReadAt is null ? "–" : "None")</span> }
             else
             {
                 <span class="lu-number-value">@UsageText.Percent(window.UsedPercent)<em>@(window.IsShort ? "5h" : UsageText.Period(window) == "Week" ? "wk" : "mo")</em></span>
-                <UsageMeter Percent="window.UsedPercent" Color="@UsageText.Color(login, window)" Pace="pace" />
+                <UsageMeter Percent="window.UsedPercent" Color="@UsageText.Color(login, window)" Pace="UsageText.EvenPace(window, _now)" />
                 <span class="lu-sub">@(window.ResetsAt is not { } reset ? "not started" : window.IsShort ? $"resets {When(reset)}" : $"resets in {UsageText.Span(reset - _now)}")</span>
             }
         </span>

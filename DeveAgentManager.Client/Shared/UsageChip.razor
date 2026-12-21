@@ -26,7 +26,7 @@
                     {
                         <div class="lu-chip-window">
                             <span><b>@(window.IsShort ? "5 hours" : UsageText.Period(window))</b> <span class="lu-sub">@(window.ResetsAt is { } reset ? $"resets {UsageText.When(reset, _now, Client.Zone)}" : "not started")</span></span><b>@UsageText.Percent(window.UsedPercent)</b>
-                            <UsageMeter Percent="window.UsedPercent" Color="@UsageText.Color(login, window)" Pace="@(window.IsShort ? null : UsageText.EvenPace(window, _now))" />
+                            <UsageMeter Percent="window.UsedPercent" Color="@UsageText.Color(login, window)" Pace="UsageText.EvenPace(window, _now)" />
                         </div>
                     }
                     <p class="lu-sub">@UsageText.Outlook(login, _now, Client.Zone)</p>

@@ -105,6 +105,9 @@ try {
     assert.match(await row('Personal').innerText(), /read 5h ago/);
     assert.equal(await row('Plus').locator('.lu-seg-warn').count(), 1);
     assert.equal(await page.locator('.lu-share').count(), 5);
+    const pace = (marks: Element[]) => marks.map(mark => mark.getAttribute('title'));
+    assert.deepEqual(await row('Max').locator('.lu-meter u').evaluateAll(pace), ['An even pace would be at 57% now', 'An even pace would be at 65% now'], '5 hours and week');
+    assert.equal(await row('Plus').locator('.lu-meter u').count(), 1, 'no pace for a 5-hour window that has not started');
     assert.equal(await page.locator('.lu-week-full').count(), 3);
     const inside = () => page.evaluate(() => [...document.querySelectorAll('.lu-lane')].flatMap(lane => { const box = lane.getBoundingClientRect(); const labels = [...lane.querySelectorAll('.lu-lane-label')].map(l => l.getBoundingClientRect()).filter(r => r.width);
         return [...labels.filter(l => l.left < box.left - 1 || l.right > box.right + 1).map(() => 'outside'), ...labels.flatMap((l, i) => labels.slice(i + 1).filter(m => l.left < m.right && m.left < l.right).map(() => 'overlap'))]; }));
@@ -177,6 +180,7 @@ try {
     assert.equal((await chip.innerText()).replace(/\s+/g, ' '), '5h42% Week61%');
     await chip.click();
     await page.locator('.lu-chip-panel').getByText('resets Thu 09:00').waitFor();
+    assert.equal(await page.locator('.lu-chip-panel .lu-meter u').count(), 2, 'even pace for 5 hours and week');
     await shot('chip');
     await page.locator('.lu-chip-panel').getByRole('button', { name: 'Switch login…' }).click();
     const menu = page.locator('.switch-menu:visible');
