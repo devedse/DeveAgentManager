@@ -686,6 +686,26 @@
         };
     }
 
+    // xterm.js spaces the letters of a row so they fill its columns, but measures 32 of them with offsetWidth, which the
+    // browser rounds to whole pixels. Over 200 columns that adds up to half a letter, and the row cuts off its last one.
+    function measureLettersExactly(terminal) {
+        const renderer = terminal._core?._renderService?._renderer?.value;
+        const widths = renderer?._widthCache;
+        if (typeof widths?._measure !== "function" || typeof renderer._setDefaultSpacing !== "function" || Object.hasOwn(widths, "_measure")) {
+            return;
+        }
+        const measureRounded = widths._measure.bind(widths);
+        widths._measure = (letter, style) => {
+            const rounded = measureRounded(letter, style);
+            const exact = widths._measureElements[style].getBoundingClientRect().width / 32;
+            // More than rounding apart: the page is showing the terminal scaled, which only the rounded width ignores.
+            return Math.abs(exact - rounded) < 1 / 32 ? exact : rounded;
+        };
+        widths.clear();
+        renderer._setDefaultSpacing();
+        terminal.refresh(0, terminal.rows - 1);
+    }
+
     function getTerminal(id) {
         try {
             return XtermBlazor.getTerminalById(id);
@@ -703,6 +723,7 @@
                 if (saved >= 10 && saved <= 28) terminal.options.fontSize = saved;
             } catch { }
             hardenInput(terminal);
+            measureLettersExactly(terminal);
 
             // Handle keys in the browser instead of asking .NET for every key press.
             terminal.attachCustomKeyEventHandler(event => {

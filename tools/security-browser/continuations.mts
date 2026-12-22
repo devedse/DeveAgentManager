@@ -60,7 +60,7 @@ if (suite === 'all' || suite === 'portal') {
 }
 if (suite === 'all' || suite === 'interop') {
     await runSuite(['app-update.mjs', 'hold-to-confirm.mjs', 'runner-updates.mjs', 'runner-setup-update.mjs', 'touch-input.mjs', 'terminal-toolbar.mjs', 'codex-voice.mjs', 'file-paste.mjs',
-        'terminal-copy.mjs', 'screen-awake.mjs', 'hidden-tabs.mjs', 'live-reconnect.mjs', 'shared-images.mjs']);
+        'terminal-copy.mjs', 'terminal-width.mjs', 'screen-awake.mjs', 'hidden-tabs.mjs', 'live-reconnect.mjs', 'shared-images.mjs']);
     // Pet controls change global settings; keep their database separate from the other regressions.
     await runSuite(['pets.mjs']);
 }
