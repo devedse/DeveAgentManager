@@ -38,7 +38,12 @@ public enum MachinePowerState
     Missing,
 }
 
+/// <summary>What the provider gives a machine now, which may differ from what it was created with.</summary>
+/// <param name="DiskGb">Null when the provider doesn't say.</param>
+public sealed record MachineSize(int Cores, int MemoryMb, int? DiskGb);
+
 /// <param name="CpuUsage">Percent, 0-100.</param>
+/// <param name="Size">Null when the provider doesn't size machines or doesn't say.</param>
 public sealed record MachineStatus(
     MachinePowerState PowerState,
     string? Address = null,
@@ -48,4 +53,5 @@ public sealed record MachineStatus(
     TimeSpan? Uptime = null,
     string? Detail = null,
     long? DiskUsedBytes = null,
-    long? DiskTotalBytes = null);
+    long? DiskTotalBytes = null,
+    MachineSize? Size = null);

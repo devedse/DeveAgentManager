@@ -213,7 +213,7 @@
                         @if (_runner.Cores > 0)
                         {
                             <dt>Size</dt>
-                            <dd>@_runner.Cores CPU · @(_runner.MemoryMb / 1024.0) GB RAM · @_runner.DiskGb GB disk</dd>
+                            <dd>@_runner.Cores CPU · @((_runner.MemoryMb / 1024.0).ToString("0.#")) GB RAM · @_runner.DiskGb GB disk</dd>
                         }
                         <dt>Software</dt>
                         <dd>@(_runner.InstalledVersions ?? "-")</dd>

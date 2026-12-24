@@ -162,6 +162,24 @@ public sealed class ProxmoxContainerTests
         Assert.Contains(api.Calls, c => c.Method == HttpMethod.Post && c.Path.EndsWith($"/{type}/30000/status/start"));
     }
 
+    [Theory]
+    [InlineData("lxc", """{"Node":"test-node","Type":"container"}""", "running")]
+    [InlineData("lxc", """{"Node":"test-node","Type":"container"}""", "stopped")]
+    [InlineData("qemu", """{"Node":"test-node"}""", "running")]
+    [InlineData("qemu", """{"Node":"test-node"}""", "stopped")]
+    public async Task ReportsTheSizeAMachineHasNowRunningOrStopped(string type, string data, string status)
+    {
+        object[] guests = [.. Api.Templates, new { type, vmid = 30000, node = "test-node", name = "test-runner", status, tags = ProxmoxProvider.Tag }];
+        using var api = new Api { Guests = guests };
+        Assert.Equal(new MachineSize(16, 20480, 200), (await Provider(api).GetStatusAsync(Machine(data), Ct)).Size);
+
+        // Without a container's configuration its disk is unknown; its state and the rest still count.
+        using var forbidden = new Api { Guests = guests, ConfigForbidden = true };
+        var observed = await Provider(forbidden).GetStatusAsync(Machine(data), Ct);
+        Assert.Equal(new MachineSize(16, 20480, type == "lxc" ? null : 200), observed.Size);
+        Assert.Equal(status == "running" ? MachinePowerState.Running : MachinePowerState.Stopped, observed.PowerState);
+    }
+
     [Fact]
     public async Task DeletesItsOwnContainerWithItsDisks()
     {
@@ -316,6 +334,9 @@ public sealed class ProxmoxContainerTests
         /// <summary>The token lacks Sys.Audit on / (listing PCI devices).</summary>
         public bool PciForbidden { get; init; }
 
+        /// <summary>The token may not read the container's configuration.</summary>
+        public bool ConfigForbidden { get; init; }
+
         /// <summary>What the guest's node says (status/current); null: the same as the cluster list.</summary>
         public string? CurrentStatus { get; init; }
 
@@ -364,7 +385,14 @@ public sealed class ProxmoxContainerTests
             {
                 var guest = JsonSerializer.SerializeToElement(Guests).EnumerateArray().First(g => path.Contains($"/{g.GetProperty("vmid").GetInt32()}/"));
                 var status = CurrentStatus ?? (guest.TryGetProperty("status", out var listed) ? listed.GetString() : "stopped");
-                data = new { status, uptime = status == "running" ? 60 : 0, vmid = guest.GetProperty("vmid").GetInt32() };
+                // As Proxmox: a running container's maxdisk is its filesystem's size, not the disk it was given.
+                var disk = path.Contains("/lxc/") && status == "running" ? 210_000_000_000 : 200L << 30;
+                data = new { status, uptime = status == "running" ? 60 : 0, vmid = guest.GetProperty("vmid").GetInt32(), cpus = 16, maxmem = 20L << 30, maxdisk = disk };
+            }
+            else if (path.EndsWith("/lxc/30000/config") && request.Method == HttpMethod.Get)
+            {
+                if (ConfigForbidden) return new HttpResponseMessage(HttpStatusCode.Forbidden) { ReasonPhrase = "Permission check failed (/vms/30000, VM.Audit)" };
+                data = new { cores = 16, memory = 20480, rootfs = "example-storage:vm-30000-disk-0,size=200G", mp0 = "example-storage:vm-30000-disk-1,mp=/data,size=500G" };
             }
             else if (path.EndsWith("/lxc/30000/interfaces")) data = new object[]
             {

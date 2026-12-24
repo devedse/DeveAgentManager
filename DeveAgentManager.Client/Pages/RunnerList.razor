@@ -75,7 +75,7 @@
                         <div><span class="fact-label">Address</span><span class="fact-value mono">@(runner.Host ?? "-")</span></div>
                         @if (runner.Cores > 0)
                         {
-                            <div><span class="fact-label">Size</span><span class="fact-value">@runner.Cores CPU · @(runner.MemoryMb / 1024.0) GB · @runner.DiskGb GB</span></div>
+                            <div><span class="fact-label">Size</span><span class="fact-value">@runner.Cores CPU · @((runner.MemoryMb / 1024.0).ToString("0.#")) GB · @runner.DiskGb GB</span></div>
                         }
                         <div><span class="fact-label">Agents</span><span class="fact-value">@runner.Agents.Count(a => a.State == AgentState.Running) running · @runner.Agents.Count total</span></div>
                         @if (runner.OwnerId != _user?.Id)

@@ -55,6 +55,8 @@ when you close the tab.
   browser ([code-server](https://github.com/coder/code-server)) to browse files, edit and see git changes. The Runner
   page opens it in the Runner's home folder, an agent's terminal in the agent's folder. It opens inside the Portal,
   with buttons for a new tab and full screen. Public editors use separate Runner hostnames on port `8080`; local IP access can use port `8081`, see below.
+- A Proxmox Runner's **Size** is what its VM or container has now, read from Proxmox about every 15 seconds, also while
+  it is stopped. A change in Proxmox that waits for a restart shows after that restart.
 - A Runner's **Activity** tab lists what ran on it (setup, starts, installs, updates), how long it took and how it ended.
 - On a Runner's page, **Re-run setup** updates the system packages (`apt-get update` and `apt-get dist-upgrade`) and
   runs the whole setup again, **Update system packages** only updates the system packages, and **Update pi** only

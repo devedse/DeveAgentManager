@@ -343,16 +343,22 @@ public sealed partial class ProxmoxProvider(ProxmoxOptions options, IHttpClientF
 
         // Not the cluster list's state: it lags a few seconds behind, and a Runner just stopped that still shows as
         // running there would be taken as started outside the Manager, and so be started again.
-        var (running, status, uptime) = await CurrentStatusAsync(client, new Guest(vm));
+        var guest = new Guest(vm);
+        var (running, status, uptime, size) = await CurrentStatusAsync(client, guest);
+        if (size is not null && guest.IsContainer)
+        {
+            size = size with { DiskGb = await ReadContainerDiskAsync(client, guest) };
+        }
+
         if (!running)
         {
-            return new MachineStatus(MachinePowerState.Stopped, Detail: status);
+            return new MachineStatus(MachinePowerState.Stopped, Detail: status, Size: size);
         }
 
         string? address = null;
         try
         {
-            address = await ReadAddressAsync(client, new Guest(vm));
+            address = await ReadAddressAsync(client, guest);
         }
         catch (Exception ex)
         {
@@ -360,21 +366,45 @@ public sealed partial class ProxmoxProvider(ProxmoxOptions options, IHttpClientF
         }
 
         // CPU and memory are read inside the Runner (GuestUsage): Proxmox sees the VM from the host.
-        return new MachineStatus(MachinePowerState.Running, address, Uptime: TimeSpan.FromSeconds(uptime), Detail: vm.Node);
+        return new MachineStatus(MachinePowerState.Running, address, Uptime: TimeSpan.FromSeconds(uptime), Detail: vm.Node, Size: size);
     }
 
-    /// <summary>The guest's state right now, from its node (/cluster/resources lags a few seconds behind).</summary>
-    private static async Task<(bool Running, string? Status, long Uptime)> CurrentStatusAsync(PveClient client, Guest guest)
+    /// <summary>
+    /// The guest's state and size right now, from its node (/cluster/resources lags a few seconds behind). Changes in
+    /// Proxmox that wait for a restart don't count yet.
+    /// </summary>
+    private static async Task<(bool Running, string? Status, long Uptime, MachineSize? Size)> CurrentStatusAsync(PveClient client, Guest guest)
     {
         if (guest.IsContainer)
         {
             var container = await client.Nodes[guest.Node].Lxc[guest.VmId].Status.Current.GetAsync();
-            return (container.IsRunning, container.Status, container.Uptime);
+            return (container.IsRunning, container.Status, container.Uptime, Size(container));
         }
 
         var vm = await client.Nodes[guest.Node].Qemu[guest.VmId].Status.Current.GetAsync();
-        return (vm.IsRunning, vm.Status, vm.Uptime);
+        return (vm.IsRunning, vm.Status, vm.Uptime, Size(vm));
+
+        static MachineSize? Size(VmBaseStatusCurrent current) => current is { CpuSize: > 0, MemorySize: > 0 }
+            ? new((int)current.CpuSize, (int)(current.MemorySize >> 20), Gigabytes((long)current.DiskSize))
+            : null;
     }
+
+    /// <summary>A container's assigned disk: while it runs, its status has the size of the filesystem instead, which is smaller.</summary>
+    private async Task<int?> ReadContainerDiskAsync(PveClient client, Guest guest)
+    {
+        try
+        {
+            var config = await client.Nodes[guest.Node].Lxc[guest.VmId].Config.GetAsync();
+            return Gigabytes(config.Disks.FirstOrDefault(d => d.Id == "rootfs")?.SizeBytes ?? 0);
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "The disk size of container {VmId} could not be read", guest.VmId);
+            return null;
+        }
+    }
+
+    private static int? Gigabytes(long bytes) => bytes > 0 ? Math.Max(1, (int)Math.Round(bytes / (double)(1L << 30))) : null;
 
     public async Task<string> WaitForAddressAsync(RunnerMachine machine, IRunnerLog log, CancellationToken cancellationToken)
     {

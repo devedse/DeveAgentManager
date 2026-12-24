@@ -469,6 +469,7 @@ public sealed partial class RunnerService(
             return;
         }
 
+        var resized = ApplySize(runner, status.Size);
         switch (status.PowerState)
         {
             case MachinePowerState.Stopped when runner.State == RunnerState.Ready:
@@ -490,12 +491,27 @@ public sealed partial class RunnerService(
                 shell.Invalidate(runner.Id);
                 break;
             default:
-                return;
+                if (!resized) return;
+                break;
         }
 
         runner.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
         events.RunnerChanged(runner.Id);
+    }
+
+    /// <summary>The size the machine has now, when it was changed on the provider after the Runner was created.</summary>
+    private bool ApplySize(Runner runner, MachineSize? size)
+    {
+        if (size is null) return false;
+        var disk = size.DiskGb ?? runner.DiskGb;
+        if ((runner.Cores, runner.MemoryMb, runner.DiskGb) == (size.Cores, size.MemoryMb, disk)) return false;
+        logs.For(runner.Id).Info($"Size changed from {Text()} to {Text(size.Cores, size.MemoryMb, disk)}");
+        (runner.Cores, runner.MemoryMb, runner.DiskGb) = (size.Cores, size.MemoryMb, disk);
+        return true;
+
+        string Text(int? cores = null, int? memory = null, int? diskGb = null) => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{cores ?? runner.Cores} CPU, {(memory ?? runner.MemoryMb) / 1024.0:0.#} GB memory and {diskGb ?? runner.DiskGb} GB disk");
     }
 
     private async Task BringOnlineAsync(RunnerOperation op, IRunnerProvider provider, bool runSetup, CancellationToken cancellationToken, bool updateSystem = false)

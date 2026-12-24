@@ -63,6 +63,10 @@ public class Runner
 
     public string? HomeDirectory { get; set; }
 
+    /// <summary>
+    /// With <see cref="MemoryMb"/> and <see cref="DiskGb"/>: what it was created with, then what the provider says it has
+    /// (<see cref="MachineSize"/>). 0 where the provider doesn't size machines.
+    /// </summary>
     public int Cores { get; set; }
 
     public int MemoryMb { get; set; }
