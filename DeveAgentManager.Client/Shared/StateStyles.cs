@@ -63,6 +63,17 @@ public static class StateStyles
         _ => For(agent.State),
     };
 
+    /// <summary>For in a sentence, with the same words as the state's label: "Runner is setting up".</summary>
+    public static string Sentence(RunnerState state) =>
+        state == RunnerState.Error ? "Runner has an error" : $"Runner is {For(state).Text.ToLowerInvariant()}";
+
+    public static string Sentence(AgentState state) => state switch
+    {
+        AgentState.Error => "The agent has an error",
+        AgentState.Unknown => "The agent's state is unknown",
+        _ => $"The agent is {For(state).Text.ToLowerInvariant()}",
+    };
+
     public static bool ShowsFinished(AgentDto agent) =>
         agent.State == AgentState.Running && agent.Activity?.IsFinished == true;
 

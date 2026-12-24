@@ -35,4 +35,19 @@ public class AgentStatusStyleTests
         Assert.False(StateStyles.ShowsFinished(agent with { State = AgentState.Stopped }));
         Assert.Equal("Stopped", StateStyles.For(agent with { State = AgentState.Stopped }).Text);
     }
+
+    [Fact]
+    public void StatesInASentenceAreWordsNotTheirNamesInTheCode()
+    {
+        Assert.Equal("Runner is connecting", StateStyles.Sentence(RunnerState.WaitingForNetwork));
+        Assert.Equal("Runner is setting up", StateStyles.Sentence(RunnerState.SettingUp));
+        Assert.Equal("Runner is stopped", StateStyles.Sentence(RunnerState.Stopped));
+        Assert.Equal("Runner has an error", StateStyles.Sentence(RunnerState.Error));
+        Assert.Equal("The agent is stopped", StateStyles.Sentence(AgentState.Stopped));
+        Assert.Equal("The agent has an error", StateStyles.Sentence(AgentState.Error));
+        // A state added later needs a label too: names of several words never show joined ("waitingfornetwork").
+        var sentences = Enum.GetValues<RunnerState>().Select(s => (Name: s.ToString(), Text: StateStyles.Sentence(s)))
+            .Concat(Enum.GetValues<AgentState>().Select(s => (Name: s.ToString(), Text: StateStyles.Sentence(s))));
+        Assert.All(sentences.Where(s => s.Name.Skip(1).Any(char.IsUpper)), s => Assert.DoesNotContain(s.Name, s.Text, StringComparison.OrdinalIgnoreCase));
+    }
 }

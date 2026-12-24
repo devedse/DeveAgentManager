@@ -248,7 +248,7 @@
                 @if (_agent.Access >= AgentAccess.Write)
                 {
                     <MudButton Variant="@(_agent.HarnessMissing && _agent.RunnerState == RunnerState.Ready ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(_busy || AgentTable.StartProblem(_agent) is not null)" title="@AgentTable.StartProblem(_agent)" OnClick="StartAsync">
-                        @(_agent.RunnerState == RunnerState.Ready ? "Start agent" : $"Runner is {_agent.RunnerState.ToString().ToLowerInvariant()}")
+                        @(_agent.RunnerState == RunnerState.Ready ? "Start agent" : StateStyles.Sentence(_agent.RunnerState))
                     </MudButton>
                     <AgentSwitchMenu Agent="_agent" Switched="OnSwitchedAsync" Recovery="true" Disabled="_busy" />
                 }

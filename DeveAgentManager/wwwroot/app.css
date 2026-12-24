@@ -1966,6 +1966,15 @@ html:has(.terminal-layout) body {
     color: var(--dam-console-text);
 }
 
+/* Its text and buttons too. A disabled Start says why (the Runner is starting), so it stays readable. */
+.terminal-stopped .empty-state {
+    --dam-muted: var(--dam-console-muted);
+    --mud-palette-text-primary: var(--dam-console-text);
+    --mud-palette-text-secondary: var(--dam-console-muted);
+    --mud-palette-action-disabled: var(--dam-console-muted);
+    --mud-palette-action-disabled-background: color-mix(in srgb, var(--dam-console-text) 14%, transparent);
+}
+
 .terminal-input-controls { display: none; }
 
 .terminal-keys {

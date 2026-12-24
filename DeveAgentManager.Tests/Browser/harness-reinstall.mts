@@ -52,6 +52,11 @@ try {
             });
             await context.routeWebSocket('**/ws/terminal?**', ws => ws.send(JSON.stringify({ type: 'ready', tty: '/dev/pts/99' })));
             const fits = async (what: string) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${what}: no horizontal scroll`);
+            // On the terminal's dark background, in the light theme too.
+            const readable = async (button: any, what: string) => {
+                const brightness = await button.evaluate((e: Element) => Math.min(...getComputedStyle(e).color.match(/[\d.]+/g)!.slice(0, 3).map(Number)));
+                assert.ok(brightness > 110, `${theme}: ${what} is readable (${brightness})`);
+            };
 
             // The harness is missing: which one, Reinstall first, Start still there, and help on what Reinstall does.
             await page.goto(base + `/agents/${agent.id}`);
@@ -60,6 +65,7 @@ try {
             await stopped.getByText(missing, { exact: true }).waitFor();
             const reinstall = stopped.getByRole('button', { name: 'Reinstall Claude Code', exact: true });
             await reinstall.waitFor();
+            await readable(stopped.locator('button.switch-chip'), 'Change harness or login');
             assert.equal(await stopped.getByRole('button', { name: 'Start agent', exact: true }).count(), 1, 'Start stays for a harness that is back by itself');
             await stopped.getByRole('button', { name: 'Help about reinstalling the harness' }).click();
             const tip = page.locator('.help-tooltip.mud-popover-open');
@@ -95,6 +101,20 @@ try {
             await stopped.getByText('The harness exited (code 1). Start it again to resume the conversation.', { exact: true }).waitFor();
             assert.equal(await stopped.getByRole('button', { name: /Reinstall/ }).count(), 0);
 
+            // While its Runner boots: the button says so in words, not with the state's name in the code.
+            for (const [runnerState, text] of [['WaitingForNetwork', 'Runner is connecting'], ['SettingUp', 'Runner is setting up']]) {
+                Object.assign(agent, { state: 'Stopped', exitCode: null, stateMessage: null, runnerState });
+                await page.goto(base + `/agents/${agent.id}`);
+                const start = stopped.getByRole('button', { name: text, exact: true });
+                await start.waitFor();
+                assert.ok(await start.isDisabled());
+                assert.equal(await start.getAttribute('title'), text + '.');
+                // It says why it can't start.
+                await readable(start, 'a disabled Start');
+                if (shots) await page.screenshot({ path: `${shots}/runner-${runnerState}-${theme}.png` });
+            }
+            Object.assign(agent, { state: 'Exited', runnerState: 'Ready' });
+
             // Phones: the buttons wrap.
             Object.assign(agent, { exitCode: 127, stateMessage: missing, harnessMissing: true });
             await page.setViewportSize({ width: 360, height: 800 });
@@ -114,7 +134,7 @@ try {
             await context.close();
         }
     }
-    console.log('Passed: a missing harness names itself and offers Reinstall (help, busy state, an install that takes longer, installed and started); other exits keep plain Start; phone layout in both themes.');
+    console.log('Passed: a missing harness names itself and offers Reinstall (help, busy state, an install that takes longer, installed and started); other exits keep plain Start; a booting Runner is named in words; phone layout in both themes.');
 } finally {
     await browser.close();
 }

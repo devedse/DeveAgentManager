@@ -189,7 +189,7 @@ else
 
     public static string? StartProblem(AgentDto agent) => agent.LoginStatus?.Reason
         ?? (agent.MovePending ? "Finish moving this agent before starting it."
-            : agent.RunnerState != RunnerState.Ready ? $"Runner is {agent.RunnerState.ToString().ToLowerInvariant()}." : null);
+            : agent.RunnerState != RunnerState.Ready ? StateStyles.Sentence(agent.RunnerState) + "." : null);
 
     private async Task StartAsync(AgentDto agent, bool restart)
     {

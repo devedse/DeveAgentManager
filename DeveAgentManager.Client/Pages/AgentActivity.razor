@@ -36,7 +36,7 @@
                 </div>
                 <AgentStatus Agent="agent" />
             </div>
-            <MudText Class="mt-3">@(agent.State == AgentState.Running ? agent.Activity?.Reason ?? "No activity observation is available." : agent.StateMessage ?? $"The agent is {agent.State.ToString().ToLowerInvariant()}.")</MudText>
+            <MudText Class="mt-3">@(agent.State == AgentState.Running ? agent.Activity?.Reason ?? "No activity observation is available." : agent.StateMessage ?? StateStyles.Sentence(agent.State) + ".")</MudText>
             @if (_previews.GetValueOrDefault(agent.Id) is { } preview)
             {
                 <MudText Typo="Typo.body2" Class="reply-preview">@preview</MudText>
