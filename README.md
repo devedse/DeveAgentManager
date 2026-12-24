@@ -74,6 +74,14 @@ when you close the tab.
   programs go first; Node, the harnesses and terminals only as a last resort; SSH, systemd, the tmux server, the desktop
   and Docker's own services never. Setup installs it once and switches systemd-oomd off; settings changed on the Runner
   stay as they are. The Runner page shows it under Resources, with what it stopped. See [Memory guard](docs/memory-guard.md).
+- Every Runner keeps **/tmp on disk** (setup version 10). Debian 13 keeps it in memory, where agents' scratch files leave
+  less for everything else. Setup masks systemd's `tmp.mount`; `/tmp` moves when the Runner next restarts (Restart's
+  badge shows it), which clears it once. A `/tmp` from `/etc/fstab` or a changed `tmp.mount` stays as it is. To put it
+  back in memory, run `sudo systemctl unmask tmp.mount` and restart: later setups leave it there.
+- Files in a Runner's `/tmp` that weren't used for **2 days** are deleted (setup version 10; systemd looks once a day);
+  later restarts don't empty it. Not 1 day: Linux records reads of a file on disk only once a day, so a file used an hour
+  ago could be deleted. Setup writes the rule once, to `/etc/tmpfiles.d/deveagentmanager-tmp.conf`; change or delete it
+  as you like.
 - A Runner set up with an older setup shows a **setup update** with what the newer setup adds: a line above the Runners,
   on its card and its page, and a **Setup** badge on Update all, which applies it.
 - **Restart** shows a **1** when a restart would load a newer installed kernel (unattended-upgrades often installs
@@ -330,7 +338,7 @@ file. Keep `/data` on a local disk; SQLite's write-ahead log doesn't work on net
 - **Providers** only create, start, stop and delete machines (`IRunnerProvider`). Proxmox and *Existing machine* are
   built in; Kubernetes, Azure or AWS can be added as another provider project.
 - **Setup** runs over SSH: an idempotent script installs packages, Node.js, tmux (with extended keys, so Shift+Enter
-  works in pi) and git config, then Docker (`docker-setup.sh`) and the memory guard (`memory-guard.sh`), then applies the Setup Profile and installs the harnesses. Output streams to the
+  works in pi) and git config, then Docker (`docker-setup.sh`), the memory guard (`memory-guard.sh`) and `/tmp` (`tmp-folder.sh`), then applies the Setup Profile and installs the harnesses. Output streams to the
   setup log. Run it again any time with **Re-run setup**.
 - **Agents** run as `tmux` sessions named `dam-<name>` in `~/work/<username>/<name>`, with their owner's git identity,
   GitHub token and environment (from `~/.deveagentmanager/users/<id>/`, through `GIT_CONFIG_GLOBAL`). The harness is started with a fixed session

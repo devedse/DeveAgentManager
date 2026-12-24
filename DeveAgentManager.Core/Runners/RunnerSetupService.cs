@@ -33,7 +33,7 @@ public sealed partial class RunnerSetupService(
     /// Bump when setup changes what a Runner gets, so the Portal shows that a Runner's setup is outdated, and say what it
     /// adds in <see cref="Changes"/>: Update all applies it.
     /// </summary>
-    public const int SetupVersion = 9;
+    public const int SetupVersion = 10;
 
     /// <summary>What each setup version added, for the Runners whose setup is older (the Portal shows it with Update all).</summary>
     public static IReadOnlyList<SetupChangeDto> Changes { get; } =
@@ -44,6 +44,7 @@ public sealed partial class RunnerSetupService(
         new(7, "Docker", "Docker Engine with compose and buildx, for agents' containers."),
         new(8, "Memory guard", "earlyoom stops the biggest process before the Runner runs out of memory, so SSH, the agents and the desktop keep running."),
         new(9, "Memory guard fix", "Starts earlyoom where setup 8 couldn't keep it running: on some Runners, such as Proxmox containers, it had no user of its own."),
+        new(10, "/tmp on disk", "Temporary files no longer take up memory: /tmp moves to disk when the Runner restarts, which clears it once. Files there that weren't used for 2 days are deleted."),
     ];
 
     /// <summary>What a Runner set up with <paramref name="version"/> gets from Update all; null when its setup is current.</summary>
@@ -58,6 +59,7 @@ public sealed partial class RunnerSetupService(
     private static readonly Lazy<string> SetupScript = new(() => ReadResource("runner-setup.sh"));
     private static readonly Lazy<string> DockerScript = new(() => ReadResource("docker-setup.sh"));
     private static readonly Lazy<string> MemoryGuardScript = new(() => ReadResource("memory-guard.sh"));
+    private static readonly Lazy<string> TmpFolderScript = new(() => ReadResource("tmp-folder.sh"));
     private static readonly Lazy<string> SystemUpdateScript = new(() => ReadResource("system-update.sh"));
     private static readonly Lazy<string> RestartStatus = new(() => ReadResource("restart-status.sh"));
 
@@ -283,6 +285,9 @@ public sealed partial class RunnerSetupService(
         // stay. Where it can't run, the log warns and setup goes on.
         await shell.UploadAsync(runner, "~/.deveagentmanager/memory-guard.sh", MemoryGuardScript.Value, "700", cancellationToken);
         await RunScriptAsync(runner, log, "Memory guard", "bash ~/.deveagentmanager/memory-guard.sh", TimeSpan.FromMinutes(10), cancellationToken);
+        // /tmp on disk instead of in memory, from the Runner's next restart on, and cleaned up after 2 days (setup version 10).
+        await shell.UploadAsync(runner, "~/.deveagentmanager/tmp-folder.sh", TmpFolderScript.Value, "700", cancellationToken);
+        await RunScriptAsync(runner, log, "Temporary files (/tmp)", "bash ~/.deveagentmanager/tmp-folder.sh", TimeSpan.FromMinutes(2), cancellationToken);
         await passwords.ApplyAtSetupAsync(runner, log, cancellationToken);
 
         // dam-tools: commands for agents, e.g. dam-tools share-image. dam-share was its earlier name.

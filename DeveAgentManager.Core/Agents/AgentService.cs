@@ -1089,6 +1089,8 @@ public sealed partial class AgentService(
         + "estimates current. `dam-tools tasks` prints the list, which the user may clear. "
         + "Use your harness’s built-in background tasks whenever it supports them. "
         + "Use `dam-tools run-job` only when your harness has no built-in background-job support. Long runtimes, restart survival and validation needs are not exceptions. "
+        + "Now and then, delete temporary files you made and no longer need, such as scratch folders and test output; "
+        + "leave files that aren’t yours alone. Files in `/tmp` that weren’t used for a day or two may be deleted automatically. "
         + "Run `dam-tools --help` for other tools.";
 
     /// <summary>Added to <see cref="LaunchInstructions"/> on Runners with a desktop.</summary>

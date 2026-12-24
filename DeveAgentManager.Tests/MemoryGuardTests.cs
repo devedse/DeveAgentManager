@@ -364,8 +364,8 @@ public sealed class MemoryGuardTests : IDisposable
         Assert.Null(RunnerSetupService.ChangesSince(RunnerSetupService.SetupVersion));
         Assert.Null(RunnerSetupService.ChangesSince(null)); // Never set up: setup itself, not an update.
         var update = RunnerSetupService.ChangesSince(RunnerSetupService.SetupVersion - 1)!;
-        Assert.Equal("Memory guard fix", Assert.Single(update).Title);
-        Assert.Equal(new[] { "Docker", "Memory guard", "Memory guard fix" }, RunnerSetupService.ChangesSince(6)!.Select(c => c.Title));
+        Assert.Equal("/tmp on disk", Assert.Single(update).Title);
+        Assert.Equal(new[] { "Docker", "Memory guard", "Memory guard fix", "/tmp on disk" }, RunnerSetupService.ChangesSince(6)!.Select(c => c.Title));
         Assert.Equal(RunnerSetupService.SetupVersion, RunnerSetupService.Changes.Max(c => c.Version));
         Assert.True(RunnerSetupService.ChangesSince(1)!.Count >= 5);
     }
