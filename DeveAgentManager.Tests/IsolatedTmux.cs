@@ -15,8 +15,13 @@ internal sealed class IsolatedTmux
         Bin = Path.Combine(root, "bin");
         Directory.CreateDirectory(Bin);
         var wrapper = Path.Combine(Bin, "tmux");
-        File.WriteAllText(wrapper, "#!/bin/sh\nunset TMUX TMUX_PANE\nexec /usr/bin/tmux -S " + ShellQuote.Quote(SocketPath) + " -f /dev/null \"$@\"\n");
-        File.SetUnixFileMode(wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // Written once, and whole by rename: a test makes one of these for each command, while scripts in its panes may be
+        // running the wrapper. One rewritten in place is then busy or empty, and their command is lost.
+        if (File.Exists(wrapper)) return;
+        var written = Path.Combine(Bin, "." + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(written, "#!/bin/sh\nunset TMUX TMUX_PANE\nexec /usr/bin/tmux -S " + ShellQuote.Quote(SocketPath) + " -f /dev/null \"$@\"\n");
+        File.SetUnixFileMode(written, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        File.Move(written, wrapper, overwrite: true);
     }
 
     internal void Configure(ProcessStartInfo start)
