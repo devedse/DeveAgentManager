@@ -4316,6 +4316,8 @@ a.lu-name:hover { text-decoration: underline; }
 .lu-here { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border: 2.5px solid var(--dam-surface); border-radius: 50%; background: var(--lu); }
 .lu-chart-label { position: absolute; margin-left: 12px; padding: 1px 6px; border-radius: 5px; background: var(--dam-surface); font-size: .8rem; white-space: nowrap; }
 .lu-chart-label.lu-before { margin-left: -12px; transform: translateX(-100%); }
+.lu-chart-label.lu-chart-reset { top: 8%; margin-left: 4px; color: var(--dam-muted); font-size: .74rem; }
+.lu-chart-label.lu-chart-reset.lu-before { margin-left: -4px; }
 .lu-slice { position: absolute; top: 0; bottom: 0; }
 .lu-slice:hover { background: color-mix(in srgb, var(--dam-text) 12%, transparent); }
 .lu-chart-x { position: relative; grid-column: 2; height: 20px; color: var(--dam-muted); font-size: .74rem; }

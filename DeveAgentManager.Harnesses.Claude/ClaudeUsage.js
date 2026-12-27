@@ -28,11 +28,13 @@ function save(status) {
       ? [{ Minutes: minutes, Used: limit.used_percentage, ResetsAt: Number.isFinite(limit.resets_at) ? Math.round(limit.resets_at) : null }] : [];
   });
   if (!windows.length) return;
-  // The status line also runs without a new reply (switching a mode); only time spent waiting for replies means a new reading.
+  // The status line also runs without a new reply: after switching a mode, or when the 5-hour window ends and only the week
+  // is left. That repeats old numbers, which others may have passed. Time spent waiting for replies means a new reading.
   const next = { Account: account, Replies: status.cost?.total_api_duration_ms ?? 0, Windows: windows };
   try {
-    const { At, ...before } = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (JSON.stringify(before) === JSON.stringify(next)) return;
+    const before = JSON.parse(fs.readFileSync(file, "utf8"));
+    const known = before.Windows.map(window => JSON.stringify(window));
+    if (before.Account === account && before.Replies === next.Replies && windows.every(window => known.includes(JSON.stringify(window)))) return;
   } catch {}
   const temporary = `${file}.${process.pid}`;
   fs.writeFileSync(temporary, JSON.stringify({ At: Date.now() / 1000, ...next }), { mode: 0o600 });

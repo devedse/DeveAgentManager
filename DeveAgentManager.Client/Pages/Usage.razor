@@ -38,7 +38,7 @@
             <div class="lu-head">
                 <div class="help-heading"><MudText Typo="Typo.h6">Runway</MudText>
                     <HelpTip Label="Runway">
-                        <p>How long each login lasts if its agents keep working at this week's average pace. It is an estimate that changes with every reading.</p>
+                        <p>How long each login lasts if its agents keep working at this week's average pace. After an early reset, the pace since then counts. It is an estimate that changes with every reading.</p>
                         <p>Codex and Grok logins are read every 10 to 30 minutes. Claude's limits come from its running agents after each reply, so they can be older; agents started before this was added report after a restart.</p>
                         <p>Reading the limits uses nothing. Work outside the Manager with the same login counts too.</p>
                     </HelpTip>
@@ -90,7 +90,7 @@
             <section class="panel" aria-label="What used it this week">
                 <div class="help-heading"><MudText Typo="Typo.h6">What used it this week</MudText>
                     <HelpTip Label="What used it this week">
-                        <p>Each agent's share of its login's week. Subscriptions only report a total, so the split is an estimate from the tokens recorded in conversations since the Manager began to track them.</p>
+                        <p>Each agent's share of its login's week. Subscriptions only report a total, so the split is an estimate from the tokens recorded in conversations since the Manager began to track them. After an early reset, only the use since then is shown.</p>
                         <p>Work outside the Manager with the same login is spread over the agents listed here. Agents you can't open are added up as "Other agents".</p>
                     </HelpTip>
                 </div>
@@ -104,7 +104,7 @@
             <section class="panel" aria-label="Past weeks">
                 <div class="lu-head">
                     <div class="help-heading"><MudText Typo="Typo.h6">Past weeks</MudText>
-                        <HelpTip Label="Past weeks"><p>How much of each week was used when it reset. Often full? A bigger plan or a second login would help.</p><p>The Manager records this from now on. Earlier Codex weeks come from saved conversations, where they can be told apart.</p></HelpTip>
+                        <HelpTip Label="Past weeks"><p>How much of each week was used when it reset, or before an early reset if that was more. Often full? A bigger plan or a second login would help.</p><p>The Manager records this from now on. Earlier Codex weeks come from saved conversations, where they can be told apart.</p></HelpTip>
                     </div>
                     <span class="lu-key"><i></i>Ran out</span>
                 </div>

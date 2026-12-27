@@ -35,6 +35,8 @@ agents with a subscription login start with `claude --settings` and the Manager'
 folder and then runs your own status line command, if your settings have one, so that keeps working. No settings file is
 changed.
 
+- Without a new reply the saved numbers stay as they are. Claude Code also runs the status line when a 5-hour window ends;
+  that repeats the week's old number, which other agents may have passed.
 - An agent that was already running when the Manager was updated reports after its next restart.
 - A login no agent uses keeps its last reading; the page says how old it is.
 - Versions of Claude Code without `--settings` start as before and don't report.
@@ -42,7 +44,12 @@ changed.
 ## What the Manager makes of it
 
 - The newest reading of a login counts, from whichever source. After a reset nothing is used until the next reading.
-- **Runs out** assumes the average pace since the week started, to the half hour. In the first 12 hours it needs at least
+- **An early reset** (a saved reset that was used, or one by the provider) can leave the week's end as it was. The Manager
+  recognizes it by the use: it drops by at least 20 points to less than half, and isn't nearly back within 5 hours. That is
+  also how it tells a late reading of an idle agent, which the graph leaves out. From then on the pace, *Runs out*, the even
+  pace and *What used it* count from the early reset, or from the first reading after it. Smaller lasting drops show in the
+  graph and change nothing else.
+- **Runs out** assumes the average pace since the week started (over), to the half hour. In the first 12 hours it needs at least
   25% used. Less than two hours before the reset counts as lasting, because the estimate isn't that precise.
 - Paid credits: when the provider says work goes on after the limit, the login is not shown as waiting and gives no
   notification.
@@ -52,7 +59,8 @@ changed.
   has exactly one.
 - Agents and conversations you can't open are added up without their names. Someone with only *Use* access sees the number
   of their own agents, not other people's.
-- **Past weeks** are recorded from the first reading on. For Codex, the Manager looks once through saved conversations of
+- **Past weeks** show the most that was used at once, so a full week with an early reset counts as full. They are recorded
+  from the first reading on. For Codex, the Manager looks once through saved conversations of
   the last six weeks. A session file doesn't name its login: a reading belongs to the login with the same reset time, and
   an older week only counts when all its conversations belong to one login.
 

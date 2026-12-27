@@ -3,8 +3,12 @@ using DeveAgentManager.Core.Data;
 namespace DeveAgentManager.Contracts;
 
 /// <summary>One allowance of a subscription: how much of it is used, and when it starts over (null: nothing used yet).</summary>
-public sealed record UsageWindowDto(int Minutes, double UsedPercent, DateTime? ResetsAt)
+/// <param name="RestartedAt">When it started over before its end, e.g. with a saved reset; its end stays the same.</param>
+public sealed record UsageWindowDto(int Minutes, double UsedPercent, DateTime? ResetsAt, DateTime? RestartedAt = null)
 {
+    /// <summary>Since when <see cref="UsedPercent"/> was used.</summary>
+    public DateTime? StartedAt => RestartedAt ?? ResetsAt?.AddMinutes(-Minutes);
+
     /// <summary>A five-hour limit, as opposed to a week or a month.</summary>
     public bool IsShort => Minutes < 24 * 60;
 }
@@ -38,5 +42,6 @@ public sealed record UsagePointDto(DateTime At, double UsedPercent);
 
 /// <param name="Points">The week's use over time, whenever it changed.</param>
 /// <param name="ShortWindows">The 5-hour windows of this week, oldest first, each with the most that was used.</param>
+/// <param name="TotalPercent">Everything used in those windows, also before an early reset; can be over 100.</param>
 public sealed record LoginUsageDetailDto(LoginUsageDto Login, IReadOnlyList<UsagePointDto> Points,
-    IReadOnlyList<UsageWindowDto> ShortWindows, IReadOnlyList<UsageShareDto> Conversations);
+    IReadOnlyList<UsageWindowDto> ShortWindows, IReadOnlyList<UsageShareDto> Conversations, double TotalPercent);

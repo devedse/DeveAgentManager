@@ -238,21 +238,32 @@ public sealed class LoginUsageService(IDbContextFactory<ManagerDbContext> factor
             where g.UserId == user.Id && a.Enabled && a.Kind == AccountKind.Subscription
             orderby a.HarnessId, a.Name
             select new { Account = a, g.Access, Username = a.CreatedBy == null ? null : a.CreatedBy.Username, Usage = usage }).ToListAsync(ct);
+        var tracks = await TracksAsync(db, rows.Where(r => r.Usage?.WeekResetsAt > now).ToDictionary(r => r.Account.Id, r => r.Usage!.WeekResetsAt!.Value.AddMinutes(-r.Usage.WeekMinutes ?? 0)), ct);
         var result = new List<LoginUsageDto>();
         foreach (var row in rows)
         {
             var agents = Running(AccountService.RelevantAgents(db, row.Account.Id));
             if (row.Access != AccountAccess.Manage && !user.Has(UserRoles.HarnessLoginManager)) agents = agents.Where(a => a.OwnerId == user.Id);
-            result.Add(ToDto(row.Account, row.Access, row.Username, defaults.Contains(row.Account.Id), row.Usage, await agents.CountAsync(ct), dismissed, now));
+            result.Add(ToDto(row.Account, row.Access, row.Username, defaults.Contains(row.Account.Id), row.Usage, tracks.GetValueOrDefault(row.Account.Id)?.RestartedAt, await agents.CountAsync(ct), dismissed, now));
         }
         return result;
     }
 
-    internal static LoginUsageDto ToDto(Account account, AccountAccess access, string? username, bool isDefault, AccountUsage? usage, int agents,
+    /// <summary>How each login's week went since it started.</summary>
+    private static async Task<Dictionary<Guid, UsageTrack>> TracksAsync(ManagerDbContext db, IReadOnlyDictionary<Guid, DateTime> starts, CancellationToken ct)
+    {
+        if (starts.Count == 0) return [];
+        var (ids, first) = (starts.Keys.ToList(), starts.Values.Min());
+        var points = await db.AccountUsagePoints.AsNoTracking().Where(p => ids.Contains(p.AccountId) && p.At >= first).OrderBy(p => p.At).ToListAsync(ct);
+        return points.Where(p => p.At >= starts[p.AccountId]).GroupBy(p => p.AccountId)
+            .ToDictionary(g => g.Key, g => UsageForecast.Track(g.Select(p => new UsagePointDto(p.At, p.Used)).ToList()));
+    }
+
+    internal static LoginUsageDto ToDto(Account account, AccountAccess access, string? username, bool isDefault, AccountUsage? usage, DateTime? restartedAt, int agents,
         IReadOnlyDictionary<Guid, DateTime> dismissed, DateTime now)
     {
         var shortWindow = UsageForecast.Current(usage?.ShortMinutes is { } minutes ? new(minutes, usage.ShortUsed, usage.ShortResetsAt) : null, now);
-        var week = UsageForecast.Current(usage?.WeekMinutes is { } weekMinutes ? new(weekMinutes, usage.WeekUsed, usage.WeekResetsAt) : null, now);
+        var week = UsageForecast.Current(usage?.WeekMinutes is { } weekMinutes ? new(weekMinutes, usage.WeekUsed, usage.WeekResetsAt, restartedAt) : null, now);
         var runsOut = UsageForecast.RunsOutAt(week, now);
         var canExceed = usage?.CanExceed == true;
         var soon = !canExceed && UsageForecast.RunsOutSoon(runsOut, now);
@@ -294,23 +305,22 @@ public sealed class LoginUsageService(IDbContextFactory<ManagerDbContext> factor
     {
         var login = (await ListAsync(user, ct)).FirstOrDefault(l => l.AccountId == accountId) ?? throw new KeyNotFoundException("Subscription login not found.");
         await using var db = await factory.CreateDbContextAsync(ct);
-        if (login.Week is not { ResetsAt: { } reset, Minutes: var minutes }) return new(login, [], [], []);
+        if (login.Week is not { ResetsAt: { } reset, Minutes: var minutes }) return new(login, [], [], [], 0);
         var start = reset.AddMinutes(-minutes);
-        var points = await db.AccountUsagePoints.AsNoTracking().Where(p => p.AccountId == accountId && p.At >= start).OrderBy(p => p.At)
-            .Select(p => new UsagePointDto(p.At, p.Used)).ToListAsync(ct);
+        var track = (await TracksAsync(db, new Dictionary<Guid, DateTime> { [accountId] = start }, ct)).GetValueOrDefault(accountId);
         var windows = await db.AccountUsageWindows.AsNoTracking().Where(w => w.AccountId == accountId && w.Minutes < 24 * 60 && w.ResetsAt > start)
             .OrderBy(w => w.ResetsAt).Select(w => new UsageWindowDto(w.Minutes, w.Used, w.ResetsAt)).ToListAsync(ct);
-        return new(login, points, windows, await SharesAsync(db, user, login, byAgent: false, ct));
+        return new(login, track?.Points ?? [], windows, await SharesAsync(db, user, login, byAgent: false, ct), track?.Total ?? 0);
     }
 
     /// <summary>
-    /// Splits the week's use by recorded tokens. Agents and conversations the user can't see are one nameless entry, so the
-    /// others keep their real share.
+    /// Splits the week's use (since an early reset, if there was one) by recorded tokens. Agents and
+    /// conversations the user can't see are one nameless entry, so the others keep their real share.
     /// </summary>
     private static async Task<List<UsageShareDto>> SharesAsync(ManagerDbContext db, CurrentUser user, LoginUsageDto login, bool byAgent, CancellationToken ct)
     {
-        if (login.Week is not { ResetsAt: { } reset, Minutes: var minutes, UsedPercent: > 0 and var used }) return [];
-        var start = Hour(reset.AddMinutes(-minutes));
+        if (login.Week is not { StartedAt: { } since, UsedPercent: > 0 and var used }) return [];
+        var start = Hour(since);
         var spends = await (from s in db.AccountSpends.AsNoTracking()
             where s.AccountId == login.AccountId && s.Hour >= start
             group s by s.SessionId into g

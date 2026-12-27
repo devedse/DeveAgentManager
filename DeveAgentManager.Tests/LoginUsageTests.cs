@@ -81,6 +81,60 @@ public sealed class LoginUsageTests : IAsyncLifetime
         Assert.Equal(new UsageWindowDto(Week, 0, null), UsageForecast.Current(week, Reset));
     }
 
+    [Theory]
+    // Hours into the week and percent used, what the graph shows, when the week started over, and everything used.
+    [InlineData("1:20 9:60 20:98 30:2 40:30", "20 60 98 2 30", 30, 128)]
+    [InlineData("1:20 9:60 20:98 30:2", "20 60 98 2", 30, 100)] // Just now.
+    [InlineData("1:20 9:45 10:39 11:45 12:46", "20 45 46", null, 46)] // An idle agent's older number.
+    [InlineData("1:20 9:45 10:39 22:46", "20 45 39 46", null, 52)] // Nobody corrected it for hours: shown as it was, but no reset.
+    [InlineData("20:98 30:2 31:98 32:4 50:20", "98 4 20", 32, 118)] // An idle agent still has the number from before the reset.
+    [InlineData("20:80 30:60 40:65", "80 60 65", null, 85)] // The provider raised the limit.
+    [InlineData("2:12 9:3 20:9", "12 3 9", null, 18)] // Too little to be a used reset.
+    [InlineData("20:98 30:1 60:95 70:0 80:10", "98 1 95 0 10", 70, 203)] // Twice in a week.
+    [InlineData("", "", null, 0)]
+    public void AnEarlyResetIsToldFromLateReadings(string readings, string shown, int? restarted, double total)
+    {
+        var start = Reset.AddDays(-7);
+        var track = UsageForecast.Track(readings.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(r => r.Split(':'))
+            .Select(r => new UsagePointDto(start.AddHours(int.Parse(r[0])), int.Parse(r[1]))).ToList());
+        Assert.Equal(shown, string.Join(' ', track.Points.Select(p => p.UsedPercent)));
+        Assert.Equal(restarted is { } hours ? start.AddHours(hours) : null, track.RestartedAt);
+        Assert.Equal(total, track.Total);
+    }
+
+    [Fact]
+    public async Task AnEarlyResetStartsANewPaceToTheSameEnd()
+    {
+        var id = await LoginAsync("claude", "test-only-token");
+        var agent = await AgentAsync("billing", id, _owner);
+        var docs = await AgentAsync("docs", id, _owner);
+        var start = Reset.AddDays(-7);
+        async Task Read(double hours, double used) => Assert.True(await _usage.RecordAsync(id, new(start.AddHours(hours), [new(Week, used, Reset)]), Ct));
+        await Read(10, 50);
+        await Read(48, 98);
+        await Read(72, 0);
+        await Read(96, 40);
+        _clock.Now = start.AddHours(100);
+        await Read(100, 50);
+        await _usage.SpendAsync(docs.Session, [Turn("before", start.AddHours(40), 900)], Ct);
+        await _usage.SpendAsync(agent.Session, [Turn("since", start.AddHours(90), 100)], Ct);
+
+        var login = Assert.Single(await _usage.ListAsync(Owner, Ct));
+        Assert.Equal((50d, Reset, start.AddHours(72)), (login.Week!.UsedPercent, login.Week.ResetsAt!.Value, login.Week.RestartedAt!.Value));
+        // Half in 28 hours: the other half takes as long. Over the whole week it would seem to last.
+        Assert.InRange(login.RunsOutAt!.Value, start.AddHours(127.5), start.AddHours(128.5));
+        Assert.Null(UsageForecast.RunsOutAt(login.Week with { RestartedAt = null }, _clock.Now));
+        var detail = await _usage.DetailAsync(Owner, id, Ct);
+        Assert.Equal([50d, 98d, 0d, 40d, 50d], detail.Points.Select(p => p.UsedPercent));
+        Assert.Equal(148, detail.TotalPercent);
+        Assert.Equal([("About billing", 50d)], detail.Conversations.Select(c => (c.Name, c.Percent))); // What came before used the part that was given back.
+        // The next week starts as usual.
+        _clock.Now = Reset.AddHours(20);
+        await _usage.RecordAsync(id, new(_clock.Now, [new(Week, 30, Reset.AddDays(7))]), Ct);
+        Assert.Null(Assert.Single(await _usage.ListAsync(Owner, Ct)).Week!.RestartedAt);
+        Assert.Equal([98d], Assert.Single((await _usage.HistoryAsync(Owner, Ct)).Weeks).Weeks);
+    }
+
     [Fact]
     public async Task CodexTellsItsLimitsWithoutTheRefreshToken()
     {
@@ -304,6 +358,9 @@ public sealed class LoginUsageTests : IAsyncLifetime
         Assert.Equal("""[{"Minutes":300,"Used":42.5,"ResetsAt":1797862132},{"Minutes":10080,"Used":61,"ResetsAt":1798324412}]""", saved["Windows"]!.ToJsonString());
         await Run("", Status(10, 42.5));
         Assert.Equal((double)saved["At"]!, (double)JsonNode.Parse(await File.ReadAllTextAsync(file, Ct))!["At"]!); // No new reply, no new reading.
+        // The 5-hour window ended: an old week's number isn't a new reading.
+        await Run("", new { cost = new { total_api_duration_ms = 10 }, rate_limits = new { seven_day = new { used_percentage = 61, resets_at = 1798324412 } } });
+        Assert.Equal(saved.ToJsonString(), JsonNode.Parse(await File.ReadAllTextAsync(file, Ct))!.ToJsonString());
         await Run("", Status(20, 42.5));
         Assert.NotEqual((double)saved["At"]!, (double)JsonNode.Parse(await File.ReadAllTextAsync(file, Ct))!["At"]!);
 

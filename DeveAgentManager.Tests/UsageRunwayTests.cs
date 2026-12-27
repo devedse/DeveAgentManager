@@ -91,6 +91,7 @@ public sealed class UsageRunwayTests
         Assert.Equal(50, UsageText.EvenPace(some.Week, Now));
         Assert.Equal(40, UsageText.EvenPace(some.Short, Now));
         Assert.Null(UsageText.EvenPace(new(300, 0, null), Now));
+        Assert.Equal(12.5, UsageText.EvenPace(some.Week! with { RestartedAt = Now.AddDays(-0.5) }, Now)); // An early reset: half a day of the four that are left then.
         Assert.Equal($"Plus · {some.AccountId.ToString("N")[..6]}", UsageText.Name(some, [full, some]));
         Assert.Equal("Plus", UsageText.Name(some, [some]));
     }

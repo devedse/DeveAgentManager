@@ -28,9 +28,13 @@ const points = [[1, 4], [3, 11], [5, 15], [19, 22], [21, 28], [23, 31], [25, 38]
     .map(([hours, usedPercent]) => ({ at: new Date(Date.parse(at('2026-12-19T23:33')) + hours * 3600000).toISOString(), usedPercent }));
 const detail = { login: usage[2], points, shortWindows: [['2026-12-20T04:33', 95], ['2026-12-20T23:00', 100], ['2026-12-21T04:00', 100], ['2026-12-21T09:00', 96], ['2026-12-21T15:10', 86]]
     .map(([end, usedPercent]) => ({ minutes: 300, usedPercent, resetsAt: at(end as string) })),
-    conversations: [share(13, 21, 'Rework invoice export', 36, 31, 'billing'), share(13, 22, 'Review pull requests', 26, 32, 'api-gateway'), share(13, 21, 'Fix flaky tests', 16, 33, 'billing'), share(13, null, 'Other conversations', 12)] };
+    conversations: [share(13, 21, 'Rework invoice export', 36, 31, 'billing'), share(13, 22, 'Review pull requests', 26, 32, 'api-gateway'), share(13, 21, 'Fix flaky tests', 16, 33, 'billing'), share(13, null, 'Other conversations', 12)], totalPercent: 90 };
+// A saved reset was used on Sunday evening: the week still ends on Saturday.
+const restartedAt = at('2026-12-20T18:33');
+const restarted = { ...detail, login: { ...usage[2], week: { ...usage[2].week, usedPercent: 52, restartedAt }, runsOutAt: at('2026-12-23T00:30'), extra: null }, totalPercent: 136,
+    points: [...points.slice(0, 3).map((p, i) => ({ ...p, usedPercent: [21, 55, 84][i] })), { at: restartedAt, usedPercent: 0 }, ...points.slice(5).map(p => ({ ...p, usedPercent: Math.round((p.usedPercent - 28) * .84) }))] };
 const errors: string[] = [];
-let listed: unknown[] = usage, slow = 0, failing = false;
+let listed: unknown[] = usage, detailed: unknown = detail, slow = 0, failing = false;
 const posts: { path: string; body: any }[] = [];
 try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Europe/Amsterdam' });
@@ -65,7 +69,7 @@ try {
         if (path.startsWith('/api/usage') && slow) await new Promise(resolve => setTimeout(resolve, slow));
         if (path.endsWith('/icon')) return route.fulfill({ status: 404 });
         const one = agents.find(a => path === `/api/agents/${a.id}`);
-        return route.fulfill({ json: path === '/api/info' ? info : path === '/api/usage' ? listed : path === '/api/usage/history' ? history : path === `/api/usage/${id(13)}` ? detail
+        return route.fulfill({ json: path === '/api/info' ? info : path === '/api/usage' ? listed : path === '/api/usage/history' ? history : path === `/api/usage/${id(13)}` ? detailed
             : path === '/api/agents' ? agents : path === '/api/accounts' ? accounts : path === '/api/runners' ? [runner] : one ?? (path.endsWith('/tasks') ? { revision: 0, updatedAt: null, tasks: [] }
             : path.endsWith('/limit/automatic') ? { enabled: false, sent: 0 } : path.endsWith('/limit') || path.endsWith('/session') ? null : []) });
     });
@@ -135,9 +139,29 @@ try {
     assert.equal(await dialog.locator('.lu-window').count(), 5);
     assert.equal(await dialog.locator('.lu-window.lu-full').count(), 2);
     assert.equal(await dialog.getByRole('link', { name: 'Rework invoice export' }).getAttribute('href'), `sessions/${id(31)}`);
+    assert.equal(await dialog.locator('.lu-chart-reset').count(), 0);
     await shot('details-dark');
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
+
+    // After an early reset the line comes down, ends at what is used now, and the pace starts over.
+    detailed = restarted;
+    for (const [width, height] of [[1440, 1000], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await row('Plus').click();
+        await dialog.locator('.lu-line').waitFor({ state: 'attached' });
+        assert.match(await dialog.locator('.lu-story').innerText(), /^52% of the week is used in the 1d 4h since it was reset early \(Sun 18:33\)\. At this pace it runs out around Wed 00:30; it resets Sat 23:33\. What is left is about 2 full 5-hour windows\.$/);
+        const heights = [...(await dialog.locator('.lu-line').getAttribute('d')).matchAll(/V([\d.]+)/g)].map(match => Number(match[1]));
+        assert.ok(heights.includes(16) && heights.indexOf(100) > heights.indexOf(16), 'the line drops to nothing used');
+        assert.equal(heights.at(-1), 48, 'the line ends where the dot is');
+        assert.equal((await dialog.locator('.lu-even').getAttribute('d')).match(/M/g).length, 2, 'an even pace starts over');
+        assert.equal(await dialog.locator('.lu-chart-reset').innerText(), 'Reset early');
+        await shot(`details-early-reset-${width}`);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+    }
+    detailed = detail;
+    await page.setViewportSize({ width: 1440, height: 1000 });
 
     // The bell: dismissing hides it until the next week.
     await page.getByLabel('Agents needing attention: 1').click();

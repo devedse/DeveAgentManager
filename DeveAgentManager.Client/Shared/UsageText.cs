@@ -50,8 +50,8 @@ public static class UsageText
     public static string Period(UsageWindowDto? window) => window?.Minutes > 8 * 24 * 60 ? "Month" : "Week";
 
     /// <summary>Where an even pace would be now, in percent of the allowance.</summary>
-    public static double? EvenPace(UsageWindowDto? window, DateTime now) => window?.ResetsAt is { } reset
-        ? Math.Clamp(100 - (reset - now).TotalMinutes / window.Minutes * 100, 0, 100) : null;
+    public static double? EvenPace(UsageWindowDto? window, DateTime now) => window is { ResetsAt: { } reset, StartedAt: { } start } && reset > start
+        ? Math.Clamp((now - start) / (reset - start) * 100, 0, 100) : null;
 
     public static string Agents(int count) => count == 1 ? "1 agent" : $"{count} agents";
 

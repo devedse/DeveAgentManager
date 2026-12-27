@@ -30,11 +30,12 @@
                         @foreach (var day in _days) { <i class="lu-day" style="@Left(day.At)"></i> }
                         @if (login.RunsOutAt is { } empty && !login.CanExceed) { <i class="lu-empty" style="@($"left:{Css(X(empty))}%;right:0")"></i> }
                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="@UsageText.Color(login, week)">
-                            <line class="lu-even" x1="0" y1="100" x2="100" y2="0" />
+                            <path class="lu-even" d="@_even" />
                             <path class="lu-area" d="@($"{_line} V100 H0 Z")" />
                             <path class="lu-line" d="@_line" />
                             @if (login.RunsOutAt is { } at) { <line class="lu-ahead" x1="@Css(X(_now))" y1="@Css(100 - week.UsedPercent)" x2="@Css(X(at))" y2="0" /> }
                         </svg>
+                        @if (week.RestartedAt is { } restarted) { <span class="@($"lu-chart-label lu-chart-reset {(X(restarted) > 70 ? "lu-before" : "")}")" style="@Left(restarted)">Reset early</span> }
                         <i class="@($"lu-here {UsageText.Color(login, week)}")" style="@($"left:{Css(X(_now))}%;top:{Css(100 - Math.Min(100, week.UsedPercent))}%")"></i>
                         <span class="@($"lu-chart-label {(X(_now) > 70 ? "lu-before" : "")}")" style="@($"left:{Css(X(_now))}%;top:{Css(Math.Clamp(100 - week.UsedPercent, 4, 88))}%")"><b>@UsageText.Percent(week.UsedPercent) now</b></span>
                         @* Hovering shows what was used by then. *@
@@ -87,7 +88,7 @@
     private DateTime? _start;
     private double _minutes = 1;
     private double? _cost;
-    private string _line = "";
+    private string _line = "", _even = "";
     private List<(DateTime At, string Name, string Number)> _days = [];
     private List<(double From, double To, string Tip)> _slices = [];
 
@@ -119,11 +120,12 @@
             var x = X(point.At);
             if (x > since) _slices.Add((since, x, $"{When(point.At)}: {UsageText.Percent(used)}"));
             since = x;
-            // Readings of different agents can be a moment apart; the total never goes down within a week.
-            used = Math.Max(used, Math.Min(100, point.UsedPercent));
+            used = Math.Min(100, point.UsedPercent);
             path.Append($" H{Css(x)} V{Css(100 - used)}");
         }
         _line = path.ToString();
+        // An early reset starts a new pace to the same end.
+        _even = week.RestartedAt is { } restarted ? $"M0 100 L{Css(X(restarted))} {Css(100 - X(restarted))} M{Css(X(restarted))} 100 L100 0" : "M0 100 L100 0";
 
         _days = [];
         var step = week.Minutes > 8 * 24 * 60 ? 5 : 1;
@@ -136,7 +138,7 @@
         }
         // Several windows' worth of use tells how much of the week one takes.
         var windows = detail.ShortWindows.Sum(w => w.UsedPercent) / 100;
-        _cost = windows >= 1.5 && week.UsedPercent >= 10 && week.UsedPercent / windows is < 100 and var cost ? cost : null;
+        _cost = windows >= 1.5 && detail.TotalPercent >= 10 && detail.TotalPercent / windows is < 100 and var cost ? cost : null;
     }
 
     private double X(DateTime at) => Math.Clamp((at - _start!.Value).TotalMinutes / _minutes * 100, 0, 100);
@@ -151,7 +153,7 @@
         var period = UsageText.Period(login.Week).ToLowerInvariant();
         var story = login.Week is null ? "This login has no weekly limit."
             : login.Week.ResetsAt is not { } reset ? $"Nothing of this {period} is used yet."
-            : $"{UsageText.Percent(login.Week.UsedPercent)} of the {period} is used after {UsageText.Span(_now - reset.AddMinutes(-login.Week.Minutes))}. "
+            : $"{UsageText.Percent(login.Week.UsedPercent)} of the {period} is used {(login.Week.RestartedAt is { } restarted ? $"in the {UsageText.Span(_now - restarted)} since it was reset early ({When(restarted)})" : $"after {UsageText.Span(_now - reset.AddMinutes(-login.Week.Minutes))}")}. "
                 + (login.RunsOutAt is { } at ? $"At this pace {(login.CanExceed ? "paid credits start" : "it runs out")} around {When(at)}; it resets {When(reset)}."
                     : UsageText.UsedUp(login.Week) ? $"It resets {When(reset)}." : $"It resets {When(reset)}, and lasts until then at this pace.");
         if (_cost is { } cost && login.Week is { UsedPercent: < 100 } week)
