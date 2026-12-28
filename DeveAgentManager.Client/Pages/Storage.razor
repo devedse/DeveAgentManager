@@ -1,0 +1,340 @@
+@page "/storage"
+@inherits LiveComponent
+@inject IDialogService Dialogs
+
+<PageTitle>Storage · DeveAgentManager</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="@($"page st-page {(_selected.Count > 0 ? "st-selecting" : "")}")">
+    <PageHeader Title="Storage" Subtitle="See what fills your disks, and delete what you no longer need.">
+        <TitleContent>
+            <HelpTip Label="storage">
+                <p>Files and images that agents share are kept on the Manager. What you paste or drop into a terminal is kept on that terminal's Runner. Neither is ever cleaned up automatically.</p>
+                <p>Point at a disk's bar, or tap it, to see what fills it. Select a disk to see only what is stored there.</p>
+                <p>Conversations are part of the bars but can't be deleted here: use the Sessions page. Other people's files are never listed.</p>
+            </HelpTip>
+        </TitleContent>
+    </PageHeader>
+
+    <LoadingSection Loaded="Loaded" Error="@LoadError" Retry="RetryAsync" Label="Loading storage">
+    <Placeholder>
+        <div class="st-disks">@for (var i = 0; i < 3; i++) { <Skeleton Height="96px" /> }</div>
+        <Skeleton Height="232px" />
+        <div class="panel st-list"><SkeletonList Rows="6" /></div>
+    </Placeholder>
+    <ChildContent>
+        <div class="st-disks" role="group" aria-label="Stored on">
+            <StorageDiskCard Name="Manager" Disk="_managerDisk" Selected="_filter.Places.Contains(Guid.Empty)" Toggle="() => Pick(_filter.Places, Guid.Empty)">
+                @InList(Guid.Empty)
+            </StorageDiskCard>
+            @foreach (var runner in _runners)
+            {
+                <StorageDiskCard @key="runner.Dto.Id" Name="@runner.Dto.Name" Disk="runner.Disk" Selected="_filter.Places.Contains(runner.Dto.Id)" Disabled="@(runner.Place is null)" Toggle="() => Pick(_filter.Places, runner.Dto.Id)">
+                    @if (runner.Place is not null) { @InList(runner.Dto.Id) }
+                    else if (runner.Error is not null) { <span class="st-problem" title="@runner.Error">Couldn't list its uploads.</span> <button type="button" class="st-link" @onclick="() => LoadRunnerAsync(runner)">Retry</button> }
+                    else if (runner.Dto.State != RunnerState.Ready) { @($"{StateStyles.For(runner.Dto.State).Text}: its uploads can't be listed now") }
+                    else { <span class="st-loading" role="status"><MudProgressCircular Size="Size.Small" Indeterminate="true" /> Loading your uploads</span> }
+                </StorageDiskCard>
+            }
+        </div>
+        <ul class="st-legend" aria-label="Colours of the bars">
+            @foreach (var (name, color) in Legend) { <li><i class="@color"></i>@name</li> }
+        </ul>
+
+        <section class="panel st-filters" aria-label="Filters">
+            <div class="st-picks">
+                @foreach (var kind in Enum.GetValues<StorageKind>())
+                {
+                    <button type="button" class="st-chip @StorageText.KindColor(kind)" aria-pressed="@(_filter.Kinds.Contains(kind) ? "true" : "false")" @onclick="() => Pick(_filter.Kinds, kind)">
+                        <MudIcon Icon="@StorageText.KindIcon(kind)" Size="Size.Small" />@StorageText.Kind(kind)<small>@StorageText.Size(_kindBytes.GetValueOrDefault(kind))</small>
+                    </button>
+                }
+                <div class="st-drops">
+                <PickFilter All="All projects" Many="projects" Icon="@Icons.Material.Rounded.FolderOpen" Options="_projectOptions" Chosen="_filter.Projects"
+                            Toggle="id => Pick(_filter.Projects, id)" Clear="() => ClearPart(_filter.Projects)" />
+                <PickFilter All="All types" Many="types" Icon="@Icons.Material.Rounded.Label" Options="_typeOptions" Chosen="_filter.Types"
+                            Toggle="id => Pick(_filter.Types, id)" Clear="() => ClearPart(_filter.Types)" />
+                </div>
+                @if (_filter.Any) { <button type="button" class="st-link" @onclick="ClearFilters">Clear filters</button> }
+            </div>
+            <div class="st-ranges">
+                <RangeFilter Label="Size" Text="@StorageText.SizeRange(_filter.Size)" Buckets="_sizeBuckets" Range="_filter.Size" RangeChanged="range => { _filter.Size = range; Changed(); }" Stop="StorageText.SizeStop" Axis="SizeAxis" />
+                <RangeFilter Label="Age" Text="@StorageText.AgeRange(_filter.Age)" Buckets="_ageBuckets" Range="_filter.Age" RangeChanged="range => { _filter.Age = range; Changed(); }" Stop="StorageText.AgeStop" Axis="AgeAxis" />
+            </div>
+        </section>
+
+        @if (_finding is { Running: true } finding)
+        {
+            <p class="st-finding" role="status"><MudProgressCircular Size="Size.Small" Indeterminate="true" /> Finding out which projects your older uploads belong to, @finding.Percent% done</p>
+        }
+
+        <section class="panel st-list" aria-label="Files">
+            @if (_shown.Count > 0)
+            {
+                <div class="st-head">
+                    @{ bool? all = _selected.Count == 0 ? false : _shown.All(r => _selected.Contains(r.Item.Key)) ? true : null; }
+                    <button type="button" class="st-all" role="checkbox" aria-checked="@(all switch { true => "true", false => "false", _ => "mixed" })" @onclick="() => SelectAll(all == true)">
+                        <StorageTick State="all" /><span>Select all @StorageText.Items(_shown.Count) <small>@StorageText.Size(_shown.Sum(r => r.Item.Bytes))</small></span>
+                    </button>
+                    @SortButton(Order.Project, "Project", "st-project")<span class="st-place">Stored on</span>@SortButton(Order.Age, "Age", "st-age")@SortButton(Order.Size, "Size", "st-size")
+                </div>
+                <ul class="st-rows">
+                    @foreach (var row in _shown.Take(_take))
+                    {
+                        var picked = _selected.Contains(row.Item.Key);
+                        <li class="st-row @(picked ? "st-picked" : "")" @key="row.Item.Key">
+                            <button type="button" class="st-pick" role="checkbox" aria-checked="@(picked ? "true" : "false")" aria-label="@($"{row.Item.Name}, {StorageText.Size(row.Item.Bytes)}")" @onclick="() => PickRow(row)"><StorageTick State="picked" /></button>
+                            @if (CanOpen(row))
+                            {
+                                <button type="button" class="st-thumb" aria-label="@($"View {row.Item.Name}")" title="View" @onclick="() => OpenAsync(row)"><StorageThumbnail Row="row" /></button>
+                            }
+                            else { <span class="st-thumb"><StorageThumbnail Row="row" /></span> }
+                            <span class="st-text"><b title="@row.Item.Name">@row.Item.Name</b><span class="st-note">@row.Item.Note</span><span class="st-meta">@row.Project.Name, @StorageText.Age(row.Days).ToLowerInvariant()</span></span>
+                            <span class="st-project" title="@row.Project.Name">@row.Project.Name</span>
+                            <span class="st-place">@row.PlaceName</span>
+                            <span class="st-age" title="@row.Item.CreatedAt.ToLocalTime().ToString("g")">@StorageText.Age(row.Days)</span>
+                            <span class="st-size">@StorageText.Size(row.Item.Bytes)</span>
+                        </li>
+                    }
+                </ul>
+                @if (_shown.Count > _take)
+                {
+                    <button type="button" class="st-more" @onclick="() => _take += Page">Show @Math.Min(Page, _shown.Count - _take) more</button>
+                }
+            }
+            else if (_runners.Any(r => r.Waiting)) { <SkeletonList Rows="4" /> }
+            else if (_rows.Count == 0)
+            {
+                <EmptyState Icon="@Icons.Material.Rounded.DataUsage" Title="Nothing to clean up" Text="Files and images your agents share, and what you send to them, appear here." />
+            }
+            else
+            {
+                <EmptyState Icon="@Icons.Material.Rounded.FilterAlt" Title="Nothing matches these filters" Text="Widen the size or age, or clear the filters.">
+                    <MudButton Variant="Variant.Outlined" OnClick="ClearFilters">Clear filters</MudButton>
+                </EmptyState>
+            }
+        </section>
+    </ChildContent>
+    </LoadingSection>
+</MudContainer>
+
+<div class="st-act @(_selected.Count > 0 ? "st-act-up" : "")" inert="@(_selected.Count == 0)">
+    <span role="status">@if (_selected.Count > 0) { <b>@StorageText.Items(_selected.Count)</b> <small>@StorageText.Size(Selected.Sum(r => r.Item.Bytes))</small> }</span>
+    <span class="st-act-buttons">
+        <MudButton Class="st-act-clear" OnClick="ClearSelection">Clear selection</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Rounded.DeleteOutline" OnClick="DeleteAsync">Delete…</MudButton>
+    </span>
+</div>
+
+@code {
+    private const int Page = 40;
+    private static readonly TimeSpan FindingInterval = TimeSpan.FromSeconds(3);
+    private static readonly (int, string, bool)[] SizeAxis = [(0, "0", false), (3, "100 KiB", false), (6, "1 MiB", false), (9, "10 MiB", false), (12, "100 MiB", true), (15, "Largest", false)];
+    private static readonly (int, string, bool)[] AgeAxis = [(0, "Now", false), (5, "1 week", false), (9, "1 month", false), (12, "3 months", false), (16, "Oldest", false)];
+    private static readonly (string, string)[] Legend = [("Conversations", "st-conversations"), ("Shared files", "st-files"), ("Shared images", "st-images"), ("Your uploads", "st-uploads"), ("Everything else", "st-rest")];
+
+    private enum Order { Size, Age, Project }
+
+    private sealed class RunnerPlace(StorageRunnerDto dto)
+    {
+        public StorageRunnerDto Dto { get; } = dto;
+        public StoragePlaceDto? Place { get; set; }
+        public string? Error { get; set; }
+        public bool Waiting => Place is null && Error is null && Dto.State == RunnerState.Ready;
+        public StorageDisk? Disk => StorageDisk.Create(Dto.Name, manager: false, Place?.TotalBytes ?? Dto.TotalBytes, Place?.FreeBytes ?? Dto.FreeBytes, Place);
+    }
+
+    private readonly StorageFilter _filter = new();
+    private readonly HashSet<string> _selected = [];
+    private StoragePlaceDto? _manager;
+    private StorageDisk? _managerDisk;
+    private List<RunnerPlace> _runners = [];
+    private List<StorageRow> _rows = [], _shown = [];
+    private Dictionary<Guid, long> _placeBytes = [];
+    private Dictionary<StorageKind, long> _kindBytes = [];
+    private List<PickFilter.Option> _projectOptions = [], _typeOptions = [];
+    private double[] _sizeBuckets = new double[StorageFilter.SizeStops.Length - 1], _ageBuckets = new double[StorageFilter.AgeStops.Length - 1];
+    private Order _order = Order.Size;
+    private bool _descending = true;
+    private int _take = Page;
+    private StorageFindingDto? _finding;
+    private bool _watching;
+
+    private IEnumerable<StorageRow> Selected => _shown.Where(r => _selected.Contains(r.Item.Key));
+
+    // Agents reply all the time, and listing everything again would only move rows under the pointer.
+    protected override bool IsRelevant(ManagerEvent managerEvent) => false;
+
+    protected override async Task LoadAsync()
+    {
+        var overview = await Api.GetStorageAsync();
+        _manager = overview.Manager;
+        var before = _runners.ToDictionary(r => r.Dto.Id, r => r.Place);
+        _runners = overview.Runners.Select(r => new RunnerPlace(r) { Place = r.State == RunnerState.Ready ? before.GetValueOrDefault(r.Id) : null }).ToList();
+        Build();
+        // Each Runner answers in its own time; a slow one doesn't hold up the page.
+        foreach (var runner in _runners.Where(r => r.Dto.State == RunnerState.Ready)) _ = LoadRunnerAsync(runner);
+    }
+
+    private async Task LoadRunnerAsync(RunnerPlace runner)
+    {
+        runner.Error = null;
+        try { runner.Place = await Api.GetRunnerStorageAsync(runner.Dto.Id); }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            runner.Error = ex is ApiException ? ex.Message : LoadingSection.Unreachable;
+        }
+        if (Disposing.IsCancellationRequested) return;
+        Build();
+        if (runner.Place?.Finding == true) _ = WatchFindingAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Shows how far looking up projects is, and lists the uploads again when it is done.</summary>
+    private async Task WatchFindingAsync()
+    {
+        if (_watching) return;
+        _watching = true;
+        try
+        {
+            while ((_finding = await Api.GetStorageFindingAsync()).Running)
+            {
+                await InvokeAsync(StateHasChanged);
+                await Task.Delay(FindingInterval, Disposing);
+            }
+            await Task.WhenAll(_runners.Where(r => r.Place?.Finding == true).Select(LoadRunnerAsync));
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException or OperationCanceledException) { _finding = null; }
+        finally { _watching = false; }
+        if (!Disposing.IsCancellationRequested) await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>The rows of every place that answered.</summary>
+    private void Build()
+    {
+        if (_manager is null) return;
+        var now = DateTime.UtcNow;
+        _managerDisk = StorageDisk.Create("Manager", manager: true, _manager.TotalBytes, _manager.FreeBytes, _manager);
+        IEnumerable<StorageRow> Rows(StoragePlaceDto place, Guid id, string name)
+        {
+            var projects = place.Projects.ToDictionary(p => p.Id);
+            return place.Items.Select(i => StorageRow.Create(i, id, name, projects[i.ProjectId], now));
+        }
+        _rows = [.. Rows(_manager, Guid.Empty, "Manager"), .. _runners.Where(r => r.Place is not null).SelectMany(r => Rows(r.Place!, r.Dto.Id, r.Dto.Name))];
+        _selected.IntersectWith(_rows.Select(r => r.Item.Key));
+        Apply();
+    }
+
+    private void Apply()
+    {
+        long Sum(IEnumerable<StorageRow> rows) => rows.Sum(r => r.Item.Bytes);
+        _placeBytes = _rows.Where(r => _filter.Matches(r, StorageFilter.Part.Place)).GroupBy(r => r.Place).ToDictionary(g => g.Key, g => Sum(g));
+        _kindBytes = _rows.Where(r => _filter.Matches(r, StorageFilter.Part.Kind)).GroupBy(r => r.Item.Kind).ToDictionary(g => g.Key, g => Sum(g));
+        var projects = _rows.Where(r => _filter.Matches(r, StorageFilter.Part.Project)).GroupBy(r => r.Project.Id).ToDictionary(g => g.Key, g => Sum(g));
+        _projectOptions = _rows.Select(r => r.Project).DistinctBy(p => p.Id).Select(p => new PickFilter.Option(p.Id, p.Name, projects.GetValueOrDefault(p.Id), p.Deleted ? "deleted" : null)).ToList();
+        var types = _rows.Where(r => _filter.Matches(r, StorageFilter.Part.Type)).GroupBy(r => r.Type).ToDictionary(g => g.Key, g => Sum(g));
+        _typeOptions = _rows.Select(r => r.Type).Distinct().Select(t => new PickFilter.Option(t, t.Length == 0 ? "No extension" : "." + t, types.GetValueOrDefault(t))).ToList();
+        _sizeBuckets = _filter.SizeBuckets(_rows);
+        _ageBuckets = _filter.AgeBuckets(_rows);
+        Sort();
+    }
+
+    private void Sort()
+    {
+        var rows = _rows.Where(r => _filter.Matches(r));
+        var ordered = (_order, _descending) switch
+        {
+            (Order.Size, true) => rows.OrderByDescending(r => r.Item.Bytes),
+            (Order.Size, false) => rows.OrderBy(r => r.Item.Bytes),
+            (Order.Age, true) => rows.OrderByDescending(r => r.Days),
+            (Order.Age, false) => rows.OrderBy(r => r.Days),
+            (_, true) => rows.OrderByDescending(r => r.Project.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(r => r.Item.Bytes),
+            _ => rows.OrderBy(r => r.Project.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(r => r.Item.Bytes),
+        };
+        _shown = ordered.ThenBy(r => r.Item.Key, StringComparer.Ordinal).ToList();
+    }
+
+    // What is selected is always in sight: another filter starts a new selection.
+    private void Changed()
+    {
+        _selected.Clear();
+        _take = Page;
+        Apply();
+    }
+
+    private void Pick<T>(HashSet<T> chosen, T value)
+    {
+        if (!chosen.Remove(value)) chosen.Add(value);
+        Changed();
+    }
+
+    private void ClearPart(HashSet<string> chosen)
+    {
+        chosen.Clear();
+        Changed();
+    }
+
+    private void ClearFilters()
+    {
+        _filter.Clear();
+        Changed();
+    }
+
+    private void SortBy(Order order)
+    {
+        _descending = _order == order ? !_descending : order != Order.Project;
+        _order = order;
+        Sort();
+    }
+
+    private RenderFragment SortButton(Order order, string text, string css) => @<button type="button" class="@($"st-sort {css} {(_order == order ? "st-sorted" : "")}")" @onclick="() => SortBy(order)"
+        aria-label="@($"Sort by {text.ToLowerInvariant()}{(_order == order ? _descending ? ", now descending" : ", now ascending" : "")}")">@text@if (_order == order) { <MudIcon Icon="@(_descending ? Icons.Material.Rounded.ArrowDropDown : Icons.Material.Rounded.ArrowDropUp)" Size="Size.Small" /> }</button>;
+
+    private string InList(Guid place) => _placeBytes.GetValueOrDefault(place) is > 0 and var bytes ? $"{StorageText.Size(bytes)} in the list below" : "Nothing in the list below";
+
+    private void PickRow(StorageRow row)
+    {
+        if (!_selected.Remove(row.Item.Key)) _selected.Add(row.Item.Key);
+    }
+
+    private void SelectAll(bool all)
+    {
+        _selected.Clear();
+        if (!all) _selected.UnionWith(_shown.Select(r => r.Item.Key));
+    }
+
+    private void ClearSelection() => _selected.Clear();
+
+    private static bool CanOpen(StorageRow row) => row.Item.File is not null || row.Item.Image is not null || row.Item.Kind == StorageKind.Upload && StorageThumbnail.IsImage(row);
+
+    private Task OpenAsync(StorageRow row)
+    {
+        if (row.Item.File is { } file) return FilePreviewDialog.OpenAsync(Dialogs, file);
+        var options = new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.ExtraLarge, CloseButton = true };
+        return row.Item.Image is { } image
+            ? Dialogs.ShowAsync<ImagePreviewDialog>(image.Caption.Length > 0 ? image.Caption : image.FileName, new DialogParameters<ImagePreviewDialog> { { d => d.Images, [image] }, { d => d.ImageId, image.Id } }, options)
+            : Dialogs.ShowAsync<UploadPreviewDialog>(row.Item.Name, new DialogParameters<UploadPreviewDialog> { { d => d.Url, ManagerApi.UploadImageUrl(row.Item.Key, small: false) }, { d => d.Name, row.Item.Name } }, options);
+    }
+
+    private async Task DeleteAsync()
+    {
+        var wanted = Selected.ToList();
+        if (wanted.Count == 0) return;
+        var dialog = await Dialogs.ShowAsync<StorageDeleteDialog>("", new DialogParameters<StorageDeleteDialog> { { d => d.Rows, wanted } },
+            new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small, BackdropClick = false, CloseOnEscapeKey = false });
+        if (await dialog.Result is not { Canceled: false, Data: StorageDeleteResultDto result }) return;
+
+        // What is gone leaves the list at once, and its space shows as free; the next visit measures again.
+        var gone = result.Deleted.ToHashSet();
+        StoragePlaceDto Without(StoragePlaceDto place)
+        {
+            var left = place.Items.Where(i => !gone.Contains(i.Key)).ToList();
+            return place with { Items = left, FreeBytes = place.FreeBytes + place.Items.Sum(i => i.Bytes) - left.Sum(i => i.Bytes) };
+        }
+        _manager = Without(_manager!);
+        foreach (var runner in _runners.Where(r => r.Place is not null)) runner.Place = Without(runner.Place!);
+        _selected.ExceptWith(gone);
+        Build();
+        if (gone.Count > 0) Snackbar.Add($"Deleted {StorageText.Items(gone.Count)}, freed {StorageText.Size(result.Bytes)}", Severity.Success);
+        if (result.Failed.Count > 0) Snackbar.Add($"{StorageText.Items(result.Failed.Count)} could not be deleted. {result.Failed[0].Message}", Severity.Error);
+    }
+}

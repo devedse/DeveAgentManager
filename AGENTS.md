@@ -45,6 +45,13 @@ its words from `UsageText` and its data from `UsageClient`; `LoginUsageChanged` 
 `ShowsLoginUsage`. The Continue with menu must not get longer by it (`login-usage.mts` measures its rows). See
 [docs/login-usage.md](docs/login-usage.md).
 
+## Storage page
+
+Lists and deletes only what is the user's own; reading access is not enough. Its keys come from the browser and its
+lists of uploads from Runners: check both again before anything is opened or deleted, and never follow links. Record
+the agent of every new kind of upload in `UploadIndex`. Never decode an image from a Runner on the Manager. The colours
+of what fills a disk are fixed and checked for colour blindness. See [docs/storage.md](docs/storage.md).
+
 ## UI: explanations go in help tips
 
 Keep pages short. A heading or field gets at most one short line of visible text; anything longer goes behind a (?)

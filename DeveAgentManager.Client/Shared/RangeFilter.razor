@@ -1,0 +1,37 @@
+@* A slider with two handles under a histogram of what is where. The handles are two range inputs, so keys and touch work. *@
+<div class="st-range" role="group" aria-label="@Label">
+    <header><h2>@Label</h2><output>@Text</output></header>
+    <div class="st-hist" aria-hidden="true">
+        @{ var most = Math.Max(1, Buckets.DefaultIfEmpty().Max()); }
+        @for (var i = 0; i < Buckets.Length; i++)
+        {
+            <i class="@(i >= Range.From && i < Range.To ? "in" : "")" title="@StorageText.Size(Buckets[i])"
+               style="height:@(Buckets[i] > 0 ? $"max(3px, {UsageText.Css(100 * Buckets[i] / most)}%)" : "0")"></i>
+        }
+    </div>
+    <div class="st-track">
+        <u style="@($"left:{At(Range.From)}%;right:{UsageText.Css(100 - 100.0 * Range.To / Last)}%")"></u>
+        <input type="range" min="0" max="@Last" aria-label="@($"{Label} from")" aria-valuetext="@Stop(Range.From)" @bind:get="Range.From" @bind:set="v => SetAsync((Math.Min(v, Range.To - 1), Range.To))" @bind:event="oninput" />
+        <input type="range" min="0" max="@Last" aria-label="@($"{Label} to")" aria-valuetext="@Stop(Range.To)" @bind:get="Range.To" @bind:set="v => SetAsync((Range.From, Math.Max(v, Range.From + 1)))" @bind:event="oninput" />
+    </div>
+    <div class="st-axis" aria-hidden="true">
+        @foreach (var (at, text, wide) in Axis) { <span class="@(wide ? "st-wide" : "")" style="left:@At(at)%">@text</span> }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>What is chosen, in words.</summary>
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    /// <summary>One bar between each two stops.</summary>
+    [Parameter, EditorRequired] public double[] Buckets { get; set; } = [];
+    [Parameter, EditorRequired] public (int From, int To) Range { get; set; }
+    [Parameter] public EventCallback<(int From, int To)> RangeChanged { get; set; }
+    [Parameter, EditorRequired] public Func<int, string> Stop { get; set; } = default!;
+    /// <summary>Labels under the track; wide ones only where there is room.</summary>
+    [Parameter, EditorRequired] public (int At, string Text, bool Wide)[] Axis { get; set; } = [];
+
+    private int Last => Buckets.Length;
+    private string At(int stop) => UsageText.Css(100.0 * stop / Last);
+    private Task SetAsync((int From, int To) range) => range == Range ? Task.CompletedTask : RangeChanged.InvokeAsync(range);
+}

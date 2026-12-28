@@ -79,7 +79,7 @@ public static partial class TerminalSocketEndpoint
                         using (Watch(async (current, ct) => await access.AgentAsync(current, agentId, ct) >= needed && (readOnly || await access.CanPromptAgentAsync(agentId, ct))))
                         {
                             await session.RunAsync(await terminals.OpenAgentAsync(agentId, readOnly, columns, rows, context.RequestAborted), agentId, agents, login: null,
-                                readOnly ? null : new FileUploads(terminals.NewUploadBuffer, (name, content, ct) => terminals.UploadAsync(agentId, null, name, content, ct)),
+                                readOnly ? null : new FileUploads(terminals.NewUploadBuffer, (name, content, ct) => terminals.UploadAsync(agentId, null, name, content, ct, user.Id)),
                                 readOnly, revoked.Token, WhyEnding);
                         }
 
@@ -94,7 +94,7 @@ public static partial class TerminalSocketEndpoint
                         using (Watch(async (current, ct) => await access.RunnerAsync(current, runnerId, ct) >= RunnerAccess.Use))
                         {
                             await session.RunAsync(await terminals.OpenShellAsync(runnerId, user.Id, columns, rows, context.RequestAborted), null, agents, login: null,
-                                new FileUploads(terminals.NewUploadBuffer, (name, content, ct) => terminals.UploadAsync(null, runnerId, name, content, ct)), readOnly: false,
+                                new FileUploads(terminals.NewUploadBuffer, (name, content, ct) => terminals.UploadAsync(null, runnerId, name, content, ct, user.Id)), readOnly: false,
                                 revoked.Token, WhyEnding);
                         }
 

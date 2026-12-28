@@ -1,0 +1,56 @@
+@* A disk on the Storage page: how full it is and with what, and the "stored on" filter in one. *@
+<div class="st-disk @(Disk?.AlmostFull == true ? "st-disk-low" : "") @(Selected ? "st-disk-on" : "")">
+    <button type="button" class="st-disk-pick" aria-pressed="@(Selected ? "true" : "false")" disabled="@Disabled" @onclick="Toggle">
+        <StorageTick State="Selected" />
+        <b>@Name</b>
+        <span class="st-disk-free">@if (Disk is { } disk) { @($"{Free(disk)} of {StorageText.Size(disk.Total)} free")@if (disk.AlmostFull) { <span class="st-full">, almost full</span> } }</span>
+    </button>
+    @if (Disk is { } shown)
+    {
+        <HelpTip Label="@($"what fills {Name}")" Class="st-breakdown-tip" TriggerClass="st-disk-bar">
+            <Trigger><StorageBar Disk="shown" /></Trigger>
+            <ChildContent>
+                <div class="st-breakdown">
+                    <strong>@($"{Name}: what fills the {StorageText.Size(shown.Total)}")</strong>
+                    <div class="st-breakdown-row st-breakdown-all">
+                        <StorageBar Disk="shown" />
+                        <span><b>@StorageText.Size(shown.Used)</b> used</span><span>@Share(shown.Used)</span>
+                    </div>
+                    @foreach (var part in shown.Parts)
+                    {
+                        <div class="st-breakdown-row">
+                            <StorageBar Disk="shown" Only="part" />
+                            <span><b>@StorageText.Size(part.Bytes)</b> @part.Name</span><span>@Share(part.Bytes)</span>
+                            <p>@part.About</p>
+                        </div>
+                    }
+                    <div class="st-breakdown-row">
+                        <span></span><span><b>@StorageText.Size(shown.Free)</b> free</span><span>@Share(shown.Free)</span>
+                    </div>
+                </div>
+            </ChildContent>
+        </HelpTip>
+    }
+    else { <span class="st-disk-bar" aria-hidden="true"><span class="st-bar"></span></span> }
+    <small class="st-disk-note">@ChildContent</small>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    /// <summary>Null when its size isn't known.</summary>
+    [Parameter] public StorageDisk? Disk { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback Toggle { get; set; }
+    /// <summary>One short line: what it has in the list, or why that isn't known.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // "33 of 296 GiB": one unit when both have the same.
+    private static string Free(StorageDisk disk)
+    {
+        var (free, total) = (StorageText.Size(disk.Free), StorageText.Size(disk.Total));
+        return free[^3..] == total[^3..] ? free[..^4] : free;
+    }
+
+    private string Share(long bytes) => Disk!.Percent(bytes) is > 0 and < 1 ? "<1%" : UsageText.Percent(Disk.Percent(bytes));
+}

@@ -1,0 +1,8 @@
+@* The box of a checkbox or toggle that is itself a larger button. State null: some of it. *@
+<span class="st-tick @(State != false ? "st-tick-on" : "")" aria-hidden="true">
+    @if (State != false) { <MudIcon Icon="@(State == true ? Icons.Material.Rounded.Check : Icons.Material.Rounded.Remove)" /> }
+</span>
+
+@code {
+    [Parameter] public bool? State { get; set; }
+}

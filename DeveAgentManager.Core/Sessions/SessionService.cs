@@ -1139,6 +1139,12 @@ public sealed class SessionService(
         events.Publish(new ManagerEvent(ManagerEventKind.SessionRemoved, SessionId: sessionId));
     }
 
+    /// <summary>Which generation of a conversation's saved history is current, and how much of it was saved.</summary>
+    internal async Task<(string File, long Bytes)?> HistoryVersionAsync(Guid id, CancellationToken ct) =>
+        await _native.SummaryAsync(id, ct) is { } state ? (state.File, state.Bytes) : null;
+
+    internal Task<NativeHistoryStore.Snapshot?> OpenHistoryAsync(Guid id, CancellationToken ct) => _native.OpenAsync(id, ct);
+
     /// <summary>Removes a file an agent shared from the conversation; false when it wasn't there.</summary>
     public async Task<bool> DeleteFileAsync(Guid sessionId, Guid fileId, CancellationToken ct, CurrentUser? actor = null)
     {

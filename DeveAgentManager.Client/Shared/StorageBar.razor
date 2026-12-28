@@ -1,0 +1,19 @@
+@* A disk as a bar: each part in its colour, what is free left open. With Only, that part alone at its own place. *@
+<span class="st-bar" aria-hidden="true">
+    @if (Disk.Parts.Count == 0) { <i class="st-rest" style="@Style(0, Disk.Used)"></i> }
+    @{ long before = 0; }
+    @foreach (var part in Disk.Parts)
+    {
+        if (part.Bytes > 0 && (Only is null || Only == part)) { <i class="@part.Color" style="@Style(before, part.Bytes)"></i> }
+        before += part.Bytes;
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public StorageDisk Disk { get; set; } = default!;
+    [Parameter] public StoragePart? Only { get; set; }
+
+    // At least 3px, so a part that is there can be seen; the next one starts after a gap of 1px.
+    private string Style(long before, long bytes) =>
+        $"left:min({UsageText.Css(Disk.Percent(before))}%, 100% - 3px);width:max(3px, {UsageText.Css(Disk.Percent(bytes))}% - 1px)";
+}

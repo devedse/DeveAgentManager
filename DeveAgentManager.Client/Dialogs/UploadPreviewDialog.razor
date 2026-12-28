@@ -1,0 +1,17 @@
+<MudDialog>
+    <DialogContent>
+        @if (_failed) { <MudText Typo="Typo.body2" Class="mud-text-secondary">This image can't be shown. Its Runner may be unavailable, or the image was deleted.</MudText> }
+        else { <div class="shared-image-stage"><img class="shared-image-preview" src="@Url" alt="@Name" @onerror="() => _failed = true" /></div> }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Href="@Url" download="@Name" StartIcon="@Icons.Material.Rounded.Download" Disabled="_failed">Download</MudButton>
+        <MudButton OnClick="() => Dialog.Close()">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public string Url { get; set; } = "";
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    private bool _failed;
+}

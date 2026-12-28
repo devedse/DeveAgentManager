@@ -1,0 +1,24 @@
+@* A small picture of an image, or an icon for what it is. Large shared images show their icon: they have no small version. *@
+@if (Url is { } url && !_failed)
+{
+    <img src="@url" alt="" loading="lazy" decoding="async" @onerror="() => _failed = true" />
+}
+else
+{
+    <MudIcon Icon="@(Row.Item.Kind == StorageKind.File || Row.Item.Kind == StorageKind.Upload && !IsImage(Row) ? SessionFilesView.Icon(Row.Item.Name) : Icons.Material.Rounded.Image)" />
+}
+
+@code {
+    private const long LargestShown = 2 * 1024 * 1024;
+    [Parameter, EditorRequired] public StorageRow Row { get; set; } = default!;
+    private bool _failed;
+
+    internal static bool IsImage(StorageRow row) => row.Item.Kind == StorageKind.Image || row.Item.Kind == StorageKind.Upload && !row.Item.Key.Contains('/');
+
+    private string? Url => Row.Item switch
+    {
+        { Image: { } image } => image.Bytes <= LargestShown ? $"api/sessions/{image.SessionId}/images/{image.Id}" : null,
+        { Kind: StorageKind.Upload } when IsImage(Row) => ManagerApi.UploadImageUrl(Row.Item.Key, small: true),
+        _ => null,
+    };
+}

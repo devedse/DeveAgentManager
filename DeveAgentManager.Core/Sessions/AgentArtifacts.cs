@@ -227,6 +227,22 @@ public sealed class AgentArtifacts(IDbContextFactory<ManagerDbContext> factory, 
         return (await FilesAsync(sources, ct), await ImagesAsync(sources, ct));
     }
 
+    /// <summary>The agent each conversation's attachments belong to, also for conversations and agents that are gone.</summary>
+    internal async Task<Dictionary<Guid, Guid>> ScopesAsync(CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, Guid>();
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (!Directory.Exists(Folder)) return result;
+            foreach (var path in Directory.EnumerateFiles(Folder, "*.json"))
+                if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out var agent))
+                    foreach (var session in await ReadIndexAsync(agent, ct)) result.TryAdd(session, agent);
+            return result;
+        }
+        finally { _gate.Release(); }
+    }
+
     internal async Task PreserveAsync(Guid agent, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);

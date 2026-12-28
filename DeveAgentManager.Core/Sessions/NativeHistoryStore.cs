@@ -162,11 +162,11 @@ internal sealed class NativeHistoryStore(string root, TimeProvider? timeProvider
         public long Bytes => bytes;
         public string? CompanionManifest => companionManifest;
 
-        /// <summary>The committed bytes from the start. Starting another read ends the previous one.</summary>
-        public Stream Read()
+        /// <summary>The committed bytes from the start, or from <paramref name="from"/>. Starting another read ends the previous one.</summary>
+        public Stream Read(long from = 0)
         {
-            file.Position = 0;
-            return new PrefixStream(file, bytes);
+            file.Position = from;
+            return new PrefixStream(file, bytes - from);
         }
 
         public void Dispose() => file.Dispose();

@@ -36,6 +36,9 @@ when you close the tab.
 - **Usage**: how much of each Claude, ChatGPT and Grok subscription is used and how long it lasts at this week's pace, on
   the **Usage** page, in the top bar, next to an agent's terminal and where you choose a login. The bell tells when a
   login runs out within a day. See [usage of subscription logins](docs/login-usage.md).
+- **Storage** shows what fills the disks of the Manager and the Runners, and deletes files and images that agents shared
+  and what you sent to terminals: filter by project, type, size and age, then delete them together. See
+  [the Storage page](docs/storage.md).
 - **Session**: an agent's conversation. The Manager keeps a copy in a harness-neutral format, so it survives the agent
   and its Runner and can be continued on another Runner.
 - **Tasks**: an agent shows its progress next to its terminal with `dam-tools tasks`: each task's % done, what it is or

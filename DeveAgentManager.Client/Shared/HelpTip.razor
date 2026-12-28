@@ -2,10 +2,17 @@
 <span class="help-tip" @onmouseenter="Hover" @onmouseleave="Leave" @onfocusin="Focus" @onfocusout="Blur"
       @onkeydown="OnKeyDown" @onclick:stopPropagation="true">
     <MudTooltip Visible="@Visible" ShowOnHover="false" ShowOnFocus="false" ShowOnClick="false"
-                Placement="Placement.Bottom" Arrow="@(!ViewportCentered)" Class="@(ViewportCentered ? "help-tooltip help-tooltip-centered" : "help-tooltip")">
+                Placement="Placement.Bottom" Arrow="@(!ViewportCentered)" Class="@($"help-tooltip {(ViewportCentered ? "help-tooltip-centered" : "")} {Class}")">
         <ChildContent>
+            @if (Trigger is not null)
+            {
+                <button type="button" class="@TriggerClass" @onclick="Toggle" aria-label="@($"Help about {Label}")">@Trigger</button>
+            }
+            else
+            {
             <MudIconButton Icon="@Icons.Material.Rounded.HelpOutline" Size="Size.Small" Class="help-tip-button"
                            OnClick="Toggle" aria-label="@($"Help about {Label}")" />
+            }
         </ChildContent>
         <TooltipContent>
             <div class="help-tip-content" @onclick="Hide">@Text@ChildContent</div>
@@ -18,6 +25,11 @@
     [Parameter] public string? Text { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public bool ViewportCentered { get; set; }
+    /// <summary>Something else to point at than the (?) button, e.g. a bar that explains its parts.</summary>
+    [Parameter] public RenderFragment? Trigger { get; set; }
+    [Parameter] public string TriggerClass { get; set; } = "";
+    /// <summary>A class for the tip itself.</summary>
+    [Parameter] public string Class { get; set; } = "";
     private bool _hovered, _focused, _pinned, _dismissed;
     private bool Visible => !_dismissed && (_hovered || _focused || _pinned);
 

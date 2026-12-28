@@ -1,0 +1,69 @@
+@* A dropdown to choose any number of options, each with the space it takes. None chosen means all. *@
+<div class="st-drop" @onkeydown="OnKeyDown">
+    <button type="button" class="st-drop-button @(Chosen.Count > 0 ? "st-on" : "")" aria-expanded="@(_open ? "true" : "false")" aria-haspopup="true" @onclick="() => _open = !_open">
+        <MudIcon Icon="@Icon" Size="Size.Small" />
+        <span>@Summary</span>
+        <MudIcon Icon="@Icons.Material.Rounded.ExpandMore" Size="Size.Small" />
+    </button>
+    @if (_open)
+    {
+        <div class="st-drop-away" @onclick="Close"></div>
+        <div class="st-pop" role="group" aria-label="@All">
+            @if (Options.Count > 8)
+            {
+                <label class="st-find"><MudIcon Icon="@Icons.Material.Rounded.Search" Size="Size.Small" /><input @bind="_find" @bind:event="oninput" placeholder="Find" aria-label="Find" /></label>
+            }
+            <div class="st-options">
+                @{ var most = Math.Max(1, Options.Select(o => o.Bytes).DefaultIfEmpty().Max()); }
+                @foreach (var option in Options.Where(o => o.Name.Contains(_find, StringComparison.OrdinalIgnoreCase)).OrderByDescending(o => o.Bytes).ThenBy(o => o.Name))
+                {
+                    <button type="button" class="st-option" role="checkbox" @key="option.Id" aria-checked="@(Chosen.Contains(option.Id) ? "true" : "false")" @onclick="() => Toggle.InvokeAsync(option.Id)">
+                        <StorageTick State="Chosen.Contains(option.Id)" />
+                        <span>@option.Name@if (option.Note is not null) { <em> @option.Note</em> }</span>
+                        <small>@(option.Bytes > 0 ? StorageText.Size(option.Bytes) : "")</small>
+                        <span class="st-option-bar"><i style="width:@UsageText.Css(100.0 * option.Bytes / most)%"></i></span>
+                    </button>
+                }
+            </div>
+            <div class="st-pop-foot">
+                <button type="button" class="st-link" disabled="@(Chosen.Count == 0)" @onclick="() => Clear.InvokeAsync()">Clear</button>
+                <button type="button" class="st-link" @onclick="Close">Done</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    public sealed record Option(string Id, string Name, long Bytes, string? Note = null);
+
+    /// <summary>The button's text when nothing is chosen, e.g. "All projects".</summary>
+    [Parameter, EditorRequired] public string All { get; set; } = "";
+    /// <summary>What several are called, e.g. "projects".</summary>
+    [Parameter, EditorRequired] public string Many { get; set; } = "";
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Option> Options { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlySet<string> Chosen { get; set; } = new HashSet<string>();
+    [Parameter] public EventCallback<string> Toggle { get; set; }
+    [Parameter] public EventCallback Clear { get; set; }
+
+    private bool _open;
+    private string _find = "";
+
+    private string Summary => Chosen.Count switch
+    {
+        0 => All,
+        1 => Options.FirstOrDefault(o => o.Id == Chosen.First())?.Name ?? $"1 {Many.TrimEnd('s')}",
+        var count => $"{count} {Many}",
+    };
+
+    private void Close()
+    {
+        _open = false;
+        _find = "";
+    }
+
+    private void OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") Close();
+    }
+}

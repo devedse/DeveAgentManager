@@ -85,6 +85,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<RunnerUpdateCache>();
         services.AddSingleton<RunnerReleaseCatalog>();
         services.AddHostedService<RunnerUpdateMonitor>();
+        services.AddSingleton<Storage.UploadIndex>();
+        services.AddSingleton<Storage.StorageService>();
         services.AddSingleton<TerminalService>();
         services.AddSingleton<IRunnerProvider, ExistingMachineProvider>();
         services.AddSingleton<IRunnerTool, VsCodeTool>();

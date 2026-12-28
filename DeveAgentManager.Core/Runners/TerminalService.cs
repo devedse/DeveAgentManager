@@ -8,7 +8,7 @@ namespace DeveAgentManager.Core.Runners;
 
 /// <summary>Opens browser terminals: a shell on a Runner, or attached to an agent's tmux session.</summary>
 public sealed class TerminalService(IDbContextFactory<ManagerDbContext> dbFactory, RunnerShell shell, AgentService agents, RunnerUsers users,
-    Configuration.ManagerOptions? options = null)
+    Configuration.ManagerOptions? options = null, Storage.UploadIndex? uploads = null)
 {
     /// <summary>A shell with <paramref name="userId"/>'s environment: their git identity, GitHub token and variables.</summary>
     public async Task<TerminalConnection> OpenShellAsync(Guid runnerId, Guid userId, int columns, int rows, CancellationToken cancellationToken)
@@ -67,7 +67,8 @@ public sealed class TerminalService(IDbContextFactory<ManagerDbContext> dbFactor
     /// harness sends an image to the model from that file, and the agent can read any other file.
     /// </summary>
     /// <param name="content">The whole file, from its start; seekable (an <see cref="NewUploadBuffer"/>).</param>
-    public async Task<string> UploadAsync(Guid? agentId, Guid? runnerId, string? fileName, Stream content, CancellationToken cancellationToken)
+    /// <param name="userId">Who sends it, for the Storage page.</param>
+    public async Task<string> UploadAsync(Guid? agentId, Guid? runnerId, string? fileName, Stream content, CancellationToken cancellationToken, Guid? userId = null)
     {
         if (content.Length == 0)
         {
@@ -79,7 +80,10 @@ public sealed class TerminalService(IDbContextFactory<ManagerDbContext> dbFactor
         var read = await content.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken);
         content.Position = 0;
         var runner = await FindRunnerAsync(agentId, runnerId, cancellationToken);
-        return await shell.UploadAsync(runner, $"{UploadFolder}/{UploadName(fileName, head.AsSpan(0, read), DateTime.Now)}", content, "600", cancellationToken);
+        var name = UploadName(fileName, head.AsSpan(0, read), DateTime.Now);
+        var path = await shell.UploadAsync(runner, $"{UploadFolder}/{name}", content, "600", cancellationToken);
+        if (uploads is not null) await uploads.RecordAsync(name, userId, agentId, cancellationToken);
+        return path;
     }
 
     /// <summary>

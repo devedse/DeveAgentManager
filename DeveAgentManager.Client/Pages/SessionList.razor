@@ -23,6 +23,10 @@
             <div class="filter-bar">
                 <MudTextField @bind-Value="_search" Immediate="true" Placeholder="Search sessions" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Class="filter-search" />
+                <div class="lu-range" role="group" aria-label="Order">
+                    <button type="button" aria-pressed="@(BySize ? "false" : "true")" @onclick="() => BySize = false">Newest first</button>
+                    <button type="button" aria-pressed="@(BySize ? "true" : "false")" @onclick="() => BySize = true">Largest first</button>
+                </div>
             </div>
         }
 
@@ -42,7 +46,7 @@
                 @if (own || sessions.Count > 0)
                 {
                 <section aria-label="@(own ? "Your sessions" : "Other users’ sessions")">
-                <div class="session-group-heading"><h2 class="mud-typography mud-typography-h6">@(own ? "Your sessions" : "Other users’ sessions")</h2></div>
+                <div class="session-group-heading"><h2 class="mud-typography mud-typography-h6">@(own ? "Your sessions" : "Other users’ sessions")</h2><span class="session-group-size">@Total(sessions)</span></div>
                 @if (sessions.Count == 0)
                 {
                     <p>No sessions of yours match.</p>
@@ -50,20 +54,20 @@
             <div class="agent-table">
                 @* Projects like agents everywhere: the one that replied last first (AgentOrder). *@
                 @foreach (var group in sessions.GroupBy(s => s.ProjectId?.ToString() ?? s.WorkspaceAgentId?.ToString() ?? s.RepositoryUrl ?? "Imported")
-                    .OrderByDescending(g => g.Max(s => s.Agent?.LastAssistantMessageAt ?? s.UpdatedAt)))
+                    .OrderByDescending(g => BySize ? g.Sum(s => s.TotalSize) : 0).ThenByDescending(g => g.Max(s => s.Agent?.LastAssistantMessageAt ?? s.UpdatedAt)))
                 {
                     var first = group.First();
                     var projectAgents = first.ProjectId is { } project ? _agents.Where(a => WorkspaceGroups.ProjectKey(a) == project).ToList() : [];
                     <div class="session-group-heading">
                         <strong>@(projectAgents.FirstOrDefault()?.ProjectName ?? first.WorkspaceName ?? first.RepositoryUrl ?? "Imported sessions")</strong>
-                        <span> · @group.Count() @(group.Count() == 1 ? "session" : "sessions")</span>
+                        <span> · @Total(group)</span>
                         @if (first.ProjectId is { } projectKey && projectAgents.Count > 0)
                         {
                             <MudButton Size="Size.Small" Href="@($"projects/{projectKey}")">Open project</MudButton>
                         }
                         <div class="list-subtitle">@string.Join(" · ", new[] { first.RepositoryUrl, first.RunnerName, first.WorkingDirectory }.Where(part => !string.IsNullOrEmpty(part)))</div>
                     </div>
-                    @foreach (var session in group.OrderByDescending(s => s.AgentId != null).ThenByDescending(s => s.UpdatedAt))
+                    @foreach (var session in group.OrderByDescending(s => BySize ? s.TotalSize : s.AgentId != null ? 1 : 0).ThenByDescending(s => s.UpdatedAt))
                     {
                         <ConversationRow @key="session.Id" Session="session" UserId="_userId" ProjectAgents="projectAgents" Sessions="_sessions" Changed="ReloadAsync" />
                 }
@@ -84,6 +88,20 @@
     private string? _search;
     private Guid _userId;
     private bool _importing;
+
+    /// <summary>"size": the largest first, to see what to clean up.</summary>
+    [SupplyParameterFromQuery(Name = "sort")] public string? SortBy { get; set; }
+    private bool BySize
+    {
+        get => SortBy == "size";
+        set => Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("sort", value ? "size" : null), replace: true);
+    }
+
+    private static string Total(IEnumerable<SessionDto> sessions)
+    {
+        var all = sessions.ToList();
+        return $"{all.Count} {(all.Count == 1 ? "session" : "sessions")} · {SessionSize.Bytes(all.Sum(s => s.TotalSize))}";
+    }
 
     private IEnumerable<SessionDto> Filtered => _sessions
         .Where(s => string.IsNullOrWhiteSpace(_search)

@@ -1,0 +1,74 @@
+@inject ManagerApi Api
+
+<MudDialog Class="st-delete-dialog">
+    <TitleContent><MudText Typo="Typo.h6">Delete @StorageText.Items(Rows.Count)?</MudText></TitleContent>
+    <DialogContent>
+        <p>This frees @foreach (var (text, bytes, place) in Places) { @text<b>@StorageText.Size(bytes)</b>@($" on {place}") }.</p>
+        <ul>
+            @foreach (var (name, count, bytes) in Projects) { <li><span>@name</span><small>@StorageText.Items(count), @StorageText.Size(bytes)</small></li> }
+        </ul>
+        <p>Conversations stay, but links to these files stop working. You can't undo this.</p>
+        @if (_done is { } done)
+        {
+            <MudProgressLinear Value="@(100.0 * done / Rows.Count)" Color="Color.Error" Rounded="true" role="status" aria-label="@($"Deleted {done} of {Rows.Count}")" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="@(_done is not null)">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteAsync" Disabled="@(_done is not null)">@(_done is null ? $"Delete {StorageText.Items(Rows.Count)}" : "Deleting…")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const int ProjectsShown = 4;
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<StorageRow> Rows { get; set; } = [];
+    private int? _done;
+
+    /// <summary>With what goes before each: "", ", " or " and ".</summary>
+    private IEnumerable<(string Before, long Bytes, string Place)> Places
+    {
+        get
+        {
+            var places = Rows.GroupBy(StorageText.Place).Select(g => (Place: g.Key, Bytes: g.Sum(r => r.Item.Bytes))).OrderByDescending(p => p.Bytes).ToList();
+            return places.Select((p, i) => (i == 0 ? "" : i == places.Count - 1 ? " and " : ", ", p.Bytes, p.Place));
+        }
+    }
+
+    private IEnumerable<(string Name, int Count, long Bytes)> Projects
+    {
+        get
+        {
+            var projects = Rows.GroupBy(r => r.Project.Id).Select(g => (g.First().Project.Name, Count: g.Count(), Bytes: g.Sum(r => r.Item.Bytes))).OrderByDescending(p => p.Bytes).ToList();
+            if (projects.Count <= ProjectsShown + 1) return projects;
+            var others = projects.Skip(ProjectsShown).ToList();
+            return projects.Take(ProjectsShown).Append((StorageText.Items(others.Count, "other project"), others.Sum(p => p.Count), others.Sum(p => p.Bytes)));
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        _done = 0;
+        var result = new StorageDeleteResultDto([], 0, []);
+        // By place, so an unreachable Runner only fails its own; in parts, so it shows how far it is.
+        foreach (var part in Rows.GroupBy(r => r.Place).SelectMany(g => g.Select(r => r.Item.Key).Chunk(StorageDeleteRequest.MaxKeys / 2)))
+        {
+            try
+            {
+                var answer = await Api.DeleteStorageAsync([.. part]);
+                result.Deleted.AddRange(answer.Deleted);
+                result.Failed.AddRange(answer.Failed);
+                result = result with { Bytes = result.Bytes + answer.Bytes };
+            }
+            catch (Exception ex) when (ex is ApiException or HttpRequestException)
+            {
+                var message = ex is ApiException ? ex.Message : LoadingSection.Unreachable;
+                result.Failed.AddRange(part.Select(key => new StorageFailureDto(key, message)));
+            }
+            _done += part.Length;
+            StateHasChanged();
+        }
+        Dialog.Close(DialogResult.Ok(result));
+    }
+}

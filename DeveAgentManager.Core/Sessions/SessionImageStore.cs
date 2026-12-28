@@ -83,6 +83,16 @@ public sealed class SessionImageStore(ManagerOptions options)
         catch (IOException) { return null; }
     }
 
+    /// <summary>Removes one image; false when it wasn't there.</summary>
+    public async Task<bool> DeleteAsync(Guid sessionId, Guid id, CancellationToken ct)
+    {
+        if (await GetAsync(sessionId, id, ct) is null) return false;
+        // Metadata first: a half-deleted image is then simply not listed.
+        File.Delete(Metadata(sessionId, id));
+        File.Delete(DataPath(sessionId, id));
+        return true;
+    }
+
     /// <summary>Copies a conversation's images (keeping their ids and times) to another conversation, e.g. a continued copy.</summary>
     public async Task CopyAsync(Guid fromSessionId, Guid toSessionId, CancellationToken ct)
     {
