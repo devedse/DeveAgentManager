@@ -10,6 +10,10 @@ public class BackgroundActivityTests
     [Theory]
     [InlineData("claude", "❯ \n────────\n bypass permissions on · 1 shell · ↓ to manage", 1)]
     [InlineData("claude", "❯ \n────────\n bypass permissions on\n · 3 shells · ↓ to manage", 3)]
+    [InlineData("claude", "❯ \n────────\n bypass permissions on · 1 shell, 1 monitor · ← for agents · ↓ to manage", 2)]
+    [InlineData("claude", "❯ \n────────\n bypass permissions on · 2 monitors · ↓ to manage", 2)]
+    [InlineData("claude", "❯ \n────────\n bypass permissions on · 3 background tasks · ↓ to manage", 3)]
+    [InlineData("claude", "❯ \n────────\n bypass permissions on (shift+tab to cycle) · ← 2 agents", null)]
     [InlineData("claude", "❯ 4 shells\n────────\n bypass permissions on", null)]
     [InlineData("claude", "❯ \n────────\n bypass permissions on", null)]
     [InlineData("codex", "› \n 2 background terminals running · /ps to view\n? for shortcuts", 2)]
@@ -20,6 +24,56 @@ public class BackgroundActivityTests
         var result = AgentScreenDetector.Detect(harness, screen, DateTime.UtcNow);
         Assert.Equal(AgentActivityStatus.Ready, result.Status);
         Assert.Equal(count, result.BackgroundTaskCount);
+    }
+
+    /// <summary>Screens of Claude Code 2.1.358 with background agents, before and after a finished command woke it.</summary>
+    [Theory]
+    [InlineData("subagent-after-wakeup", AgentActivityStatus.Working, 1, 2)]
+    [InlineData("subagent-after-wakeup-narrow", AgentActivityStatus.Working, 1, 2)]
+    [InlineData("subagent-selected", AgentActivityStatus.Working, 1, null)]
+    [InlineData("subagents-scrolled", AgentActivityStatus.Working, 9, null)]
+    [InlineData("waiting-background-agents", AgentActivityStatus.Working, 2, null)]
+    [InlineData("subagent-viewed", AgentActivityStatus.Working, 2, null)]
+    // It keeps its row while it is on the screen; whether the main agent works can't be seen there.
+    [InlineData("subagent-viewed-finished", AgentActivityStatus.Unknown, null, null)]
+    [InlineData("subagents-finished", AgentActivityStatus.Ready, null, null)]
+    [InlineData("teammates-idle", AgentActivityStatus.Ready, null, null)]
+    public void ClaudeWorksWhileItsListShowsARunningSubagent(string screen, AgentActivityStatus status, int? subagents, int? commands)
+    {
+        var result = AgentScreenDetector.Detect("claude", AgentActivityTests.Screen("claude-" + screen), DateTime.UtcNow);
+        Assert.Equal((status, subagents, commands), (result.Status, result.SubagentCount, result.BackgroundTaskCount));
+    }
+
+    [Theory]
+    // Said in a reply, typed as a draft, or without the list's first row.
+    [InlineData("  ● main\n  ◯ general-purpose  Rename fields  5s · ↓ 15 tokens\n────────\n❯ \n────────\n bypass permissions on")]
+    [InlineData("────────\n❯ ● main\n  ◯ general-purpose  Rename fields  5s · ↓ 15 tokens\n────────\n bypass permissions on")]
+    [InlineData("────────\n❯ \n────────\n bypass permissions on\n  ◯ general-purpose  Rename fields  5s · ↓ 15 tokens")]
+    public void OnlyTheListBelowThePromptShowsSubagents(string end)
+    {
+        var result = AgentScreenDetector.Detect("claude", "❯ go\n● Done.\n────────\n" + end, DateTime.UtcNow);
+        Assert.Equal((AgentActivityStatus.Ready, (int?)null), (result.Status, result.SubagentCount));
+    }
+
+    [Fact]
+    public void ClaudeFinishesOnceItsSubagentsDid()
+    {
+        var now = DateTime.UtcNow;
+        var agent = new Agent { State = AgentState.Running, HarnessId = "claude", UpdatedAt = now, Runner = new Runner { State = RunnerState.Ready } };
+        AgentActivityDto See(string screen, int seconds)
+        {
+            AgentActivityTracker.Apply(agent, AgentScreenDetector.Detect("claude", AgentActivityTests.Screen("claude-" + screen), now.AddSeconds(seconds)), "process", now.AddSeconds(seconds));
+            return AgentActivityTracker.GetDto(agent, now.AddSeconds(seconds));
+        }
+
+        See("subagent-after-wakeup", 0);
+        var waiting = See("subagent-after-wakeup", 60);
+        Assert.Equal((AgentActivityStatus.Working, 1, false), (waiting.Status, waiting.SubagentCount, waiting.IsFinished));
+        Assert.Null(AgentActivityTracker.GetDto(agent, now.AddMinutes(5)).SubagentCount);
+
+        See("subagents-finished", 65);
+        var finished = See("subagents-finished", 70);
+        Assert.Equal((AgentActivityStatus.Ready, null, true), (finished.Status, finished.SubagentCount, finished.IsFinished));
     }
 
     [Fact]

@@ -1,0 +1,18 @@
+❯ please build it
+
+  Ran 1 shell command
+
+● Agent(Rename the fields 0)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● The first part is done. The rest is being built now.
+
+✻ Waiting for 1 background agent to finish
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑/↓ to select
+
+❯ ● main
+  ◯ general-purpose  Rename the fields 0                                                                                                     12s · ↓ 15 tokens

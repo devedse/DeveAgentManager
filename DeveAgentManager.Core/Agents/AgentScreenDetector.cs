@@ -5,7 +5,8 @@ using DeveAgentManager.Contracts;
 namespace DeveAgentManager.Core.Agents;
 
 public sealed record AgentScreenDetection(AgentActivityStatus Status, string Reason, string Rule,
-    string? Evidence = null, bool QuestionWaiting = false, string? CompletionEvidence = null, int? BackgroundTaskCount = null);
+    string? Evidence = null, bool QuestionWaiting = false, string? CompletionEvidence = null, int? BackgroundTaskCount = null,
+    int? SubagentCount = null);
 
 /// <summary>Named rules examine live controls near the current prompt, rather than arbitrary conversation text.</summary>
 public static class AgentScreenDetector
@@ -19,6 +20,12 @@ public static class AgentScreenDetector
     private static bool Has(string text, string pattern) => Pattern(pattern).IsMatch(text);
     private static string? Find(string text, string pattern) => Pattern(pattern).Match(text) is { Success: true } m ? m.Value.Trim() : null;
     private static string Evidence(string value) => value.Length <= 240 ? value : value[..240] + "…";
+    private const string Border = @"^\s*[─━]{3}";
+    // Claude lists its background agents below the composer: "● main", then a row for each ("◯ general-purpose  Rename
+    // fields  32m 6s · ↓ 93.8k tokens") and "↓ 4 more" in a long list. ● is the one on the screen and ❯ the selected row.
+    // A subagent leaves the list when it finishes, unless it is on the screen; a teammate stays and says "idle".
+    private const string ClaudeListMain = @"^\s*(?:❯\s+)?[●⏺◯○]\s+main(?:\s{2,}[^\n]*)?\s*$";
+    private const string ClaudeListRunning = @"^\s*(?:❯\s+)?[●⏺◯○]\s+\S[^\n]*\s(?:[0-9]+[dhm]\s+)*[0-9]+[smhd](?:\s*·\s*[↓↑][^\n]*)?\s*$";
     private const string PromptPattern = @"^\s*(?:[›❯](?:\s|$)|›[⠁⠂⠄⠈⠐⠠⡀⢀])";
     private static string? CodexCompletion(string text) => text.Split('\n').LastOrDefault(line =>
         Has(line, @"^\s*Worked for [0-9][^\n]*[·•]\s*(?:[0-9]{1,2}:[0-9]{2}|[A-Z][a-z]{2}\s+[0-9]{1,2}\s+at\s+[0-9]{1,2}:[0-9]{2})[^\n]*$"))?.Trim();
@@ -70,12 +77,14 @@ public static class AgentScreenDetector
     {
         var lines = screen.Replace('\u00a0', ' ').Split('\n').TakeLast(100).ToArray();
         var prompt = Array.FindLastIndex(lines, l => Has(l, harness == "grok" ? @"^\s*│\s*❯(?:\s|$)" : PromptPattern));
+        if (harness == "claude") prompt = ClaudeComposer(lines, prompt);
         var before = string.Join('\n', prompt >= 0 ? lines.Take(prompt) : lines);
         var after = prompt >= 0 ? string.Join('\n', lines.Skip(prompt + 1)) : "";
         var tail = string.Join('\n', lines.Where(l => !string.IsNullOrWhiteSpace(l)).TakeLast(15));
         var c = new Context(harness, lines, prompt, before, after, tail, now);
         foreach (var rule in OrderedRules)
-            if (rule.Match(c) is { } match) return match with { Rule = $"{harness}/{rule.Id} · {rule.Region}", BackgroundTaskCount = BackgroundCount(c) };
+            if (rule.Match(c) is { } match) return match with { Rule = $"{harness}/{rule.Id} · {rule.Region}", BackgroundTaskCount = BackgroundCount(c),
+                SubagentCount = Subagents(c).Count is > 0 and var subagents ? subagents : null };
         return new(AgentActivityStatus.Unknown, "The current screen has no recognized live status. No completion is inferred.", $"{harness}/unrecognized-screen");
     }
 
@@ -84,23 +93,49 @@ public static class AgentScreenDetector
     private static int? BackgroundCount(Context c)
     {
         if (c.Prompt < 0) return null;
-        var controls = c.After;
-        if (c.Harness == "claude")
-        {
-            var border = Array.FindIndex(c.Lines, c.Prompt + 1, l => Has(l, @"^\s*[─━]{3}"));
-            if (border < 0) return null;
-            controls = string.Join('\n', c.Lines.Skip(border + 1));
-        }
-        var pattern = c.Harness switch
-        {
-            "claude" => @"(?:^|[·])\s*([1-9][0-9]*)\s+shells?\b",
-            "codex" => @"^\s*([1-9][0-9]*)\s+background terminals? running\b",
-            _ => null,
-        };
-        if (pattern is null) return null;
-        var match = Regex.Match(controls, pattern, RegexOptions.Multiline | RegexOptions.CultureInvariant,
-            TimeSpan.FromMilliseconds(100));
-        return match.Success && int.TryParse(match.Groups[1].Value, out var count) ? count : null;
+        if (c.Harness == "codex") return Count(c.After, @"^\s*([1-9][0-9]*)\s+background terminals? running\b");
+        if (c.Harness != "claude") return null;
+        var footer = ClaudeFooter(c);
+        var list = Array.FindIndex(footer, l => Has(l, ClaudeListMain));
+        var controls = string.Join('\n', list < 0 ? footer : footer.Take(list));
+        // One kind is named ("2 shells", also "1 shell, 1 monitor"); a mix with subagents is "3 background tasks" in all.
+        if (Count(controls, @"(?:^|·)\s*([1-9][0-9]*)\s+background\s+tasks?\b") is { } all)
+            return all - Subagents(c).Count is > 0 and var others ? others : null;
+        return Count(controls, @"(?:^|[·,])\s*([1-9][0-9]*)\s+(?:shells?|monitors?|MCP tasks?)\b");
+    }
+
+    private static int? Count(string text, string pattern)
+    {
+        var total = Pattern(pattern).Matches(text).Sum(m => int.TryParse(m.Groups[1].Value, out var count) ? count : 0);
+        return total > 0 ? total : null;
+    }
+
+    /// <summary>While a row of Claude's agent list is selected, its ❯ is the last one; the composer is the box above the list.</summary>
+    private static int ClaudeComposer(string[] lines, int prompt)
+    {
+        if (prompt < 1 || !Has(lines[prompt], @"^\s*❯\s+[●⏺◯○]\s+\S") || lines.Skip(prompt + 1).Any(l => Has(l, Border))) return prompt;
+        var bottom = Array.FindLastIndex(lines, prompt - 1, l => Has(l, Border));
+        var composer = bottom < 1 ? -1 : Array.FindLastIndex(lines, bottom - 1, l => Has(l, PromptPattern));
+        return composer < 0 ? prompt : composer;
+    }
+
+    /// <summary>What Claude draws below the composer's box: its mode and hints, and the list of its background agents.</summary>
+    private static string[] ClaudeFooter(Context c)
+    {
+        var border = c.Harness == "claude" && c.Prompt >= 0 ? Array.FindIndex(c.Lines, c.Prompt + 1, l => Has(l, Border)) : -1;
+        return border < 0 ? [] : c.Lines[(border + 1)..];
+    }
+
+    private static (int Count, string? Row) Subagents(Context c)
+    {
+        var footer = ClaudeFooter(c);
+        var main = Array.FindIndex(footer, l => Has(l, ClaudeListMain));
+        if (main < 0) return default;
+        var running = footer.Skip(main + 1).Where(l => Has(l, ClaudeListRunning)
+            // The one on the screen keeps its row after it finished, so only its own activity line tells that it works.
+            && (!Has(l, @"^\s*(?:❯\s+)?[●⏺]") || ClaudeSpinner(c) is not null)).ToArray();
+        return running.Length == 0 ? default
+            : (running.Length + (Count(string.Join('\n', footer.Skip(main)), @"(?:^|\s{2})[↑↓]\s+([1-9][0-9]*)\s+more\s*$") ?? 0), running[0]);
     }
 
     private static AgentScreenDetection? Blocked(Context c)
@@ -159,6 +194,16 @@ public static class AgentScreenDetector
     private static AgentScreenDetection? ClaudeWorking(Context c)
     {
         if (c.Harness != "claude") return null;
+        var spinner = ClaudeSpinner(c);
+        var line = spinner?.Line ?? Find(c.After, @"^\s*[⏵⏸][^\n]*esc to interrupt[^\n]*");
+        var waiting = spinner?.Waiting == true;
+        // A finished background command wakes Claude for a short turn, after which it no longer says that it waits.
+        if (line is null && Subagents(c).Row is { } row) (line, waiting) = (string.Join(" ", row.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), true);
+        return line is null ? null : new(AgentActivityStatus.Working, waiting ? "Claude Code is waiting for background agents to finish." : "Claude Code is working.", "", Evidence(line));
+    }
+
+    private static (string Line, bool Waiting)? ClaudeSpinner(Context c)
+    {
         var recent = AfterLastSubmitted(c);
         // Claude explicitly wraps this status on narrow terminals, so capture-pane -J may
         // still return multiple lines. Match the complete known phrase across those breaks.
@@ -172,10 +217,8 @@ public static class AgentScreenDetector
             @"^\s*●\s+How\s+is\s+Claude\s+doing\s+this\s+session\?\s*\(optional\)\s+1:\s*Bad\s+2:\s*Fine\s+3:\s*Good\s+0:\s*Dismiss[^\S\n]*(?=\n|$)", "",
             RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         var stale = spinner is not null && Has(following, @"^\s*[●❯]|^\s*[✢✳✶✻✽*·] .+ for [0-9]+[smh]");
-        var waiting = spinner is not null && !stale && spinner.Groups["waiting"].Success;
-        var line = spinner is not null && !stale ? string.Join(" ", spinner.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-            : Find(c.After, @"^\s*[⏵⏸][^\n]*esc to interrupt[^\n]*");
-        return line is null ? null : new(AgentActivityStatus.Working, waiting ? "Claude Code is waiting for background agents to finish." : "Claude Code is working.", "", Evidence(line));
+        return spinner is null || stale ? null
+            : (string.Join(" ", spinner.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), spinner.Groups["waiting"].Success);
     }
 
     private static string AfterLastSubmitted(Context c)

@@ -1,0 +1,27 @@
+  /model to switch
+
+❯ please build it
+
+  Ran 3 shell commands
+
+● Agent(Rename the fields 0)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+…
+
+● The first part is done. The rest is being built
+  now.
+
+✻ Waiting for 1 background agent to finish
+
+● Background command "Run server 0" completed
+  (exit code 0)
+
+● The first part is done. The rest is being built
+  now.
+
+──────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · 3 background tasks
+
+  ● main
+  ◯ general-purpose  Rename t… 18s · ↓ 15 tokens

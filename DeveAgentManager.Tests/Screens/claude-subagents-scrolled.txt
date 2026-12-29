@@ -1,0 +1,29 @@
+❯ please build it
+
+● 9 background agents launched (↓ to manage)
+   ├ Rename the fields 0
+   ├ Rename the fields 1
+   ├ Rename the fields 2
+   ├ Rename the fields 3
+   ├ Rename the fields 4
+   ├ Rename the fields 5
+   ├ Rename the fields 6
+   ├ Rename the fields 7
+   └ Rename the fields 8
+
+● The first part is done. The rest is being built now.
+
+✻ Waiting for 9 background agents to finish
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to view · x to stop · ctrl+x ctrl+k to stop all agents
+
+  ● main                                                                                                                                              ↑ 3 more
+  ◯ general-purpose  Rename the fields 3                                                                                                     12s · ↓ 15 tokens
+  ◯ general-purpose  Rename the fields 4                                                                                                     12s · ↓ 15 tokens
+  ◯ general-purpose  Rename the fields 5                                                                                                     12s · ↓ 15 tokens
+  ◯ general-purpose  Rename the fields 6                                                                                                     12s · ↓ 15 tokens
+❯ ◯ general-purpose  Rename the fields 7                                                                                                     12s · ↓ 15 tokens
+  ↓ 1 more

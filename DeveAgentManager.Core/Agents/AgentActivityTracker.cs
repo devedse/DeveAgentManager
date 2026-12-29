@@ -33,7 +33,7 @@ public static class AgentActivityTracker
         if (agent.State == AgentState.Running && ((runnerState ?? agent.Runner?.State) is { } state && state != RunnerState.Ready || snapshot.ObservedAt is { } observed && now - observed > TimeSpan.FromSeconds(30)))
             return snapshot with { Status = AgentActivityStatus.Unknown, Rule = "observation-stale",
                 Reason = "A fresh terminal observation is unavailable. The previous status may be out of date.",
-                Since = snapshot.ObservedAt?.AddSeconds(30) ?? snapshot.Since, QuestionWaiting = false, BackgroundTaskCount = null };
+                Since = snapshot.ObservedAt?.AddSeconds(30) ?? snapshot.Since, QuestionWaiting = false, BackgroundTaskCount = null, SubagentCount = null };
         return snapshot;
     }
 
@@ -98,14 +98,14 @@ public static class AgentActivityTracker
             (AgentActivityStatus.Working or AgentActivityStatus.NeedsInput or AgentActivityStatus.UsageLimited)
             && nativeTurn is not { State: "Aborted" or "Started" };
         var meaningfulChange = changedProcess || status != previous.Status || turnCompleted != previous.CurrentTurnCompleted || detection.QuestionWaiting != previous.QuestionWaiting
-            || detection.BackgroundTaskCount != previous.BackgroundTaskCount
+            || detection.BackgroundTaskCount != previous.BackgroundTaskCount || detection.SubagentCount != previous.SubagentCount
             || reason != previous.Reason || detection.Rule != previous.Rule || completed;
         var sequence = previous.Sequence + (meaningfulChange ? 1 : 0);
         var snapshot = new AgentActivityDto(status, reason, detection.Rule, detection.Evidence, now,
             changedProcess || status != previous.Status ? now : previous.Since, sequence,
             status == AgentActivityStatus.Working && detection.QuestionWaiting,
             completed ? nativeComplete ? nativeTurn!.At : now : previous.CompletedAt,
-            completed && !recovered ? sequence : previous.CompletionSequence, agent.SeenCompletionSequence, detection.BackgroundTaskCount, turnCompleted);
+            completed && !recovered ? sequence : previous.CompletionSequence, agent.SeenCompletionSequence, detection.BackgroundTaskCount, turnCompleted, detection.SubagentCount);
         if (status == AgentActivityStatus.Ready && fingerprint is not null && (completed || !observation.TurnObserved && !nativeComplete))
             observation = observation with { LastCompletion = screenFingerprint ?? observation.LastCompletion,
                 LastNativeCompletion = completed && nativeComplete ? fingerprint : observation.LastNativeCompletion,

@@ -1,0 +1,14 @@
+› From main
+❯ rename the fields
+
+  Ran 1 shell command
+
+● The first part is done. The rest is being built now.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Rename the fields 1 ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑/↓ to select
+
+  ◯ main
+❯ ● general-purpose  Rename the fields 1                                                                                                     16s · ↓ 15 tokens

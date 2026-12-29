@@ -1,0 +1,22 @@
+❯ please build it
+
+  Ran 3 shell commands
+
+● Agent(Rename the fields 0)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● The first part is done. The rest is being built now.
+
+✻ Waiting for 1 background agent to finish
+
+● Background command "Run server 0" completed (exit code 0)
+
+● The first part is done. The rest is being built now.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · 3 background tasks · ↓ to manage
+
+  ● main
+  ◯ general-purpose  Rename the fields 0                                             16s · ↓ 15 tokens

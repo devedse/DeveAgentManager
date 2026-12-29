@@ -5,7 +5,7 @@ public enum AgentActivityStatus { Unknown, Working, Ready, NeedsInput, UsageLimi
 public sealed record AgentActivityDto(AgentActivityStatus Status, string Reason, string Rule, string? Evidence,
     DateTime? ObservedAt, DateTime Since, long Sequence, bool QuestionWaiting,
     DateTime? CompletedAt, long CompletionSequence, long SeenCompletionSequence, int? BackgroundTaskCount = null,
-    bool CurrentTurnCompleted = false)
+    bool CurrentTurnCompleted = false, int? SubagentCount = null)
 {
     public bool UnseenCompletion => CompletedAt is not null && CompletionSequence > SeenCompletionSequence;
     public bool IsFinished => Status == AgentActivityStatus.Ready && CurrentTurnCompleted && UnseenCompletion;

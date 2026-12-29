@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DeveAgentManager.Contracts;
 using DeveAgentManager.Core.Agents;
 using DeveAgentManager.Core.Data;
@@ -144,7 +145,8 @@ public class AgentActivityTests
     [InlineData("❯ another prompt\n● Done.")]
     public void WrappedClaudeBackgroundWaitDoesNotOverrideLaterTurnBoundaries(string following)
     {
-        var screen = Screen("claude-waiting-background-agents").Replace("──────────────────────────── example-project", following + "\n──────────────────────────── example-project");
+        // Without its list of running agents, which shows by itself that they still work.
+        var screen = Regex.Replace(Screen("claude-waiting-background-agents"), @"\n\s*● main[\s\S]*$", "\n").Replace("──────────────────────────── example-project", following + "\n──────────────────────────── example-project");
         Assert.Equal(AgentActivityStatus.Ready, AgentScreenDetector.Detect("claude", screen, Now).Status);
     }
 

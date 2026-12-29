@@ -1,0 +1,25 @@
+❯ please build it
+
+● 2 background agents launched (↓ to manage)
+   ├ @builder-0
+   └ @builder-1
+
+● The first part is done. The rest is being built now.
+
+● Teammate @builder-0 finished
+  The first part is done. The rest is being built now.
+
+● Teammate @builder-1 finished
+  The first part is done. The rest is being built now.
+
+● The first part is done. The rest is being built now.
+
+                                                                                                                                           2 teammates started
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ↓ to manage
+
+  ● main
+  ◯ builder-0  Rename the fields 0                                                                                                                        idle
+  ◯ builder-1  Rename the fields 1                                                                                                                        idle

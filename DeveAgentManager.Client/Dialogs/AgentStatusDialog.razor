@@ -42,6 +42,11 @@
         @if (Agent.Activity is { } activity)
         {
             <MudText Typo="Typo.body2">Last observed: @(activity.ObservedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "Not yet")</MudText>
+            @if (Agent.State == AgentState.Running && activity.SubagentCount is > 0)
+            {
+                <div class="help-heading mt-3"><MudText>Subagents: @activity.SubagentCount</MudText>
+                    <HelpTip Label="Subagents"><p>Claude Code started these to do part of the work, and goes on by itself when they finish. Until then the agent shows Working, also when its prompt is empty. You can still send it a message.</p></HelpTip></div>
+            }
             @if (Agent.State == AgentState.Running && activity.BackgroundTaskCount is > 0)
             {
                 <div class="help-heading mt-3"><MudText>Background commands: @activity.BackgroundTaskCount</MudText>

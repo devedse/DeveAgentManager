@@ -35,7 +35,7 @@ let dismissed=false, limitVisible=true, limitFailed=false, automaticFailed=false
 let commands=[];
 let automatic={enabled:false,remaining:null,sent:0,detail:null};
 let seen=[], schedules=[], limitStatus='Detected', limitDetail=null;
-const activity={status:'Ready',reason:"Codex returned a response and its prompt is ready.",rule:'codex/codex-ready-prompt · composer and latest response',evidence:'• done',observedAt:now,since:now,sequence:5,questionWaiting:false,completedAt:now,completionSequence:5,seenCompletionSequence:0,unseenCompletion:true,currentTurnCompleted:true,backgroundTaskCount:3};
+const activity={status:'Ready',reason:"Codex returned a response and its prompt is ready.",rule:'codex/codex-ready-prompt · composer and latest response',evidence:'• done',observedAt:now,since:now,sequence:5,questionWaiting:false,completedAt:now,completionSequence:5,seenCompletionSequence:0,unseenCompletion:true,currentTurnCompleted:true,backgroundTaskCount:3,subagentCount:null as number|null};
 const agent={id,ownerId:id,ownerName:'Test user',access:'Owner',loginOwnerId:id,loginOwnerName:'Test user',runnerId:'00000000-0000-0000-0000-000000000002',runnerName:'runner-01',runnerState:'Ready',runnerHarnessIds:['codex','claude'],runnerToolIds:[],name:'Example agent',harnessId:'codex',workingDirectory:'/work/example',state:'Running',accountName:'Personal',createdAt:now,updatedAt:now,working:false,activity,lastAssistantMessageAt:now};
 const runner={id:agent.runnerId,name:'runner-01',providerId:'proxmox',kind:'Headless',state:'Ready',host:'10.0.0.2',sshPort:22,username:'test',cores:4,memoryMb:8192,diskGb:64,harnessIds:['codex','claude'],toolIds:[],agents:[agent],createdAt:now,updatedAt:now,status:{powerState:'Running',cpuUsage:18,memoryUsedBytes:4294967296,memoryTotalBytes:8589934592,diskUsedBytes:21474836480,diskTotalBytes:68719476736}};
 await page.route('**/api/**',async route=>{
@@ -105,6 +105,14 @@ await page.getByRole('button',{name:'Ready (1)',exact:true}).click({timeout:2500
 await page.getByRole('button',{name:'Explain Example agent status: Ready'}).waitFor();
 await page.getByText('Background · 3',{exact:true}).waitFor();
 await page.getByRole('button',{name:'Working (0)',exact:true}).waitFor();
+activity.status='Working';activity.subagentCount=2;
+await page.getByRole('button',{name:'Working (1)',exact:true}).click({timeout:25000});
+await page.getByRole('button',{name:'Explain Example agent status: Working'}).click();
+await page.getByText('Subagents · 2',{exact:true}).waitFor();
+await page.getByText('Subagents: 2',{exact:true}).waitFor();
+await page.screenshot({path:'/tmp/dam-subagents-desktop.png'});
+await page.keyboard.press('Escape');
+activity.status='Ready';activity.subagentCount=null;
 activity.unseenCompletion=true;activity.seenCompletionSequence=0;
 await page.setViewportSize({width:1280,height:900});
 await page.goto(base+'/agents');
